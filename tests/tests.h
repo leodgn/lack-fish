@@ -35,7 +35,8 @@ extern int tests_failed;
         }                                                                                      \
     } while (0)
 
-void test_bitboard(void);
+void test_squares(void);
+void test_attacks(void);
 void test_board(void);
 void test_movegen(void);
 

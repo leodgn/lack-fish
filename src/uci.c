@@ -9,7 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "bitboard.h"
+#include "attacks.h"
 #include "board.h"
 #include "movegen.h"
 #include "perft.h"
@@ -85,7 +85,6 @@ static void cmd_go(char *args) {
 void uci_loop(void) {
     char line[UCI_LINE_MAX];
 
-    bitboard_init();
     zobrist_init();
     search_init();
     board_from_fen(&g_pos, FEN_START);

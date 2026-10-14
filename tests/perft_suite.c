@@ -16,7 +16,7 @@
 
 #include <string.h>
 
-#include "bitboard.h"
+#include "attacks.h"
 #include "board.h"
 #include "perft.h"
 #include "zobrist.h"
@@ -87,7 +87,6 @@ int main(int argc, char **argv) {
     for (int i = 1; i < argc; i++)
         if (strcmp(argv[i], "--heavy") == 0) run_heavy = true;
 
-    bitboard_init();
     zobrist_init();
     run_suite();
 
