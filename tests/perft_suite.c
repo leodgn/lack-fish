@@ -25,10 +25,10 @@ int tests_run    = 0;
 int tests_failed = 0;
 
 typedef struct {
-    const char *fen;
-    int depth;
-    uint64_t nodes;
-    bool heavy;
+  const char *fen;
+  int depth;
+  uint64_t nodes;
+  bool heavy;
 } PerftCase;
 
 #define FEN_KIWIPETE "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1"
@@ -69,28 +69,28 @@ static const PerftCase cases[] = {
 static bool run_heavy = false;
 
 static void run_suite(void) {
-    const int n = (int)(sizeof cases / sizeof cases[0]);
-    for (int i = 0; i < n; i++) {
-        if (cases[i].heavy && !run_heavy) continue;
+  const int n = (int)(sizeof cases / sizeof cases[0]);
+  for (int i = 0; i < n; i++) {
+    if (cases[i].heavy && !run_heavy) continue;
 
-        Position pos;
-        if (!board_from_fen(&pos, cases[i].fen)) {
-            printf("  SKIP #%d : board_from_fen pas encore implemente\n", i);
-            continue;
-        }
-        printf("  perft(%d) sur %.30s...\n", cases[i].depth, cases[i].fen);
-        CHECK_EQ_U64(perft(&pos, cases[i].depth), cases[i].nodes);
+    Position pos;
+    if (!board_from_fen(&pos, cases[i].fen)) {
+      printf("  SKIP #%d : board_from_fen pas encore implemente\n", i);
+      continue;
     }
+    printf("  perft(%d) sur %.30s...\n", cases[i].depth, cases[i].fen);
+    CHECK_EQ_U64(perft(&pos, cases[i].depth), cases[i].nodes);
+  }
 }
 
 int main(int argc, char **argv) {
-    for (int i = 1; i < argc; i++)
-        if (strcmp(argv[i], "--heavy") == 0) run_heavy = true;
+  for (int i = 1; i < argc; i++)
+    if (strcmp(argv[i], "--heavy") == 0) run_heavy = true;
 
-    zobrist_init();
-    run_suite();
+  zobrist_init();
+  run_suite();
 
-    printf("\n%d verifications, %d echecs\n", tests_run, tests_failed);
-    if (!run_heavy) printf("(profondeurs lourdes ignorees ; relancer avec ARGS=--heavy)\n");
-    return tests_failed == 0 ? 0 : 1;
+  printf("\n%d verifications, %d echecs\n", tests_run, tests_failed);
+  if (!run_heavy) printf("(profondeurs lourdes ignorees ; relancer avec ARGS=--heavy)\n");
+  return tests_failed == 0 ? 0 : 1;
 }

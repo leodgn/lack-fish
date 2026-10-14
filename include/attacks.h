@@ -30,7 +30,7 @@ extern const bool PIECE_SLIDES[NB_PIECE_TYPES];
 
 /* Sens de la poussee des pions : +10 pour les blancs, -10 pour les noirs. */
 static inline int pawn_push_dir(Color c) {
-    return c == WHITE ? 10 : -10;
+  return c == WHITE ? 10 : -10;
 }
 /* Les deux directions de capture d'un pion. */
 extern const int DIR_PAWN_CAPTURE[NB_COLORS][2];
@@ -38,10 +38,10 @@ extern const int DIR_PAWN_CAPTURE[NB_COLORS][2];
 /* Rangee de depart des pions (pour la poussee double) et rangee de
  * promotion, exprimees en rank 0..7. */
 static inline int pawn_start_rank(Color c) {
-    return c == WHITE ? 1 : 6;
+  return c == WHITE ? 1 : 6;
 }
 static inline int pawn_promo_rank(Color c) {
-    return c == WHITE ? 7 : 0;
+  return c == WHITE ? 7 : 0;
 }
 
 /* true si sq est attaquee par au moins une piece du camp `by`.

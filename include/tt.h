@@ -7,11 +7,11 @@
 typedef enum { TT_EXACT = 0, TT_LOWER = 1, TT_UPPER = 2 } TTFlag;
 
 typedef struct {
-    uint64_t key;
-    Move best_move;
-    int16_t score;
-    int8_t depth;
-    uint8_t flag;
+  uint64_t key;
+  Move best_move;
+  int16_t score;
+  int8_t depth;
+  uint8_t flag;
 } TTEntry;
 
 /* Alloue la table (seul malloc du moteur). false si echec. */

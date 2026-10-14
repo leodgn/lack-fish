@@ -54,41 +54,41 @@ typedef uint8_t Square;
 
 /* file et rank vont de 0 a 7 (file 0 = colonne a, rank 0 = 1ere rangee). */
 static inline Square square_make(int file, int rank) {
-    return (Square)((rank + 2) * 10 + file + 1);
+  return (Square)((rank + 2) * 10 + file + 1);
 }
 static inline int square_file(Square sq) {
-    return sq % 10 - 1;
+  return sq % 10 - 1;
 }
 static inline int square_rank(Square sq) {
-    return sq / 10 - 2;
+  return sq / 10 - 2;
 }
 
 /* Decale une case d'un offset signe. Depuis une case reelle, le resultat
  * reste toujours dans [0, 119] grace a la bordure. */
 static inline Square square_offset(Square sq, int offset) {
-    return (Square)((int)sq + offset);
+  return (Square)((int)sq + offset);
 }
 
 /* Cases utiles (roques, tests). */
 enum {
-    SQ_A1 = 21,
-    SQ_B1 = 22,
-    SQ_C1 = 23,
-    SQ_D1 = 24,
-    SQ_E1 = 25,
-    SQ_F1 = 26,
-    SQ_G1 = 27,
-    SQ_H1 = 28,
-    SQ_A8 = 91,
-    SQ_B8 = 92,
-    SQ_C8 = 93,
-    SQ_D8 = 94,
-    SQ_E8 = 95,
-    SQ_F8 = 96,
-    SQ_G8 = 97,
-    SQ_H8 = 98,
-    SQ_D4 = 54,
-    SQ_E4 = 55
+  SQ_A1 = 21,
+  SQ_B1 = 22,
+  SQ_C1 = 23,
+  SQ_D1 = 24,
+  SQ_E1 = 25,
+  SQ_F1 = 26,
+  SQ_G1 = 27,
+  SQ_H1 = 28,
+  SQ_A8 = 91,
+  SQ_B8 = 92,
+  SQ_C8 = 93,
+  SQ_D8 = 94,
+  SQ_E8 = 95,
+  SQ_F8 = 96,
+  SQ_G8 = 97,
+  SQ_H8 = 98,
+  SQ_D4 = 54,
+  SQ_E4 = 55
 };
 
 /* ---- Couleurs et pieces ---------------------------------------------- */
@@ -98,63 +98,63 @@ enum { NB_COLORS = 2, NB_PIECE_TYPES = 6 };
 typedef enum { WHITE = 0, BLACK = 1 } Color;
 
 static inline Color color_opposite(Color c) {
-    return (Color)(1 - c);
+  return (Color)(1 - c);
 }
 
 /* Type de piece, sans la couleur. */
 typedef enum {
-    PAWN          = 0,
-    KNIGHT        = 1,
-    BISHOP        = 2,
-    ROOK          = 3,
-    QUEEN         = 4,
-    KING          = 5,
-    NO_PIECE_TYPE = 6
+  PAWN          = 0,
+  KNIGHT        = 1,
+  BISHOP        = 2,
+  ROOK          = 3,
+  QUEEN         = 4,
+  KING          = 5,
+  NO_PIECE_TYPE = 6
 } PieceType;
 
 /* Contenu d'une case du tableau board[]. */
 typedef enum {
-    EMPTY = 0,
-    W_PAWN,
-    W_KNIGHT,
-    W_BISHOP,
-    W_ROOK,
-    W_QUEEN,
-    W_KING,
-    B_PAWN,
-    B_KNIGHT,
-    B_BISHOP,
-    B_ROOK,
-    B_QUEEN,
-    B_KING,
-    OFFBOARD
+  EMPTY = 0,
+  W_PAWN,
+  W_KNIGHT,
+  W_BISHOP,
+  W_ROOK,
+  W_QUEEN,
+  W_KING,
+  B_PAWN,
+  B_KNIGHT,
+  B_BISHOP,
+  B_ROOK,
+  B_QUEEN,
+  B_KING,
+  OFFBOARD
 } Piece;
 
 static inline Piece piece_make(Color c, PieceType pt) {
-    return (Piece)(1 + c * NB_PIECE_TYPES + pt);
+  return (Piece)(1 + c * NB_PIECE_TYPES + pt);
 }
 /* Valide uniquement sur une vraie piece (ni EMPTY ni OFFBOARD). */
 static inline Color piece_color(Piece p) {
-    return p >= B_PAWN ? BLACK : WHITE;
+  return p >= B_PAWN ? BLACK : WHITE;
 }
 static inline PieceType piece_type(Piece p) {
-    return (PieceType)(((int)p - 1) % NB_PIECE_TYPES);
+  return (PieceType)(((int)p - 1) % NB_PIECE_TYPES);
 }
 static inline bool piece_is_real(Piece p) {
-    return p != EMPTY && p != OFFBOARD;
+  return p != EMPTY && p != OFFBOARD;
 }
 static inline bool piece_is_color(Piece p, Color c) {
-    return piece_is_real(p) && piece_color(p) == c;
+  return piece_is_real(p) && piece_color(p) == c;
 }
 
 /* ---- Droits de roque (masque de 4 bits) ------------------------------ */
 
 enum {
-    CASTLE_WK  = 1, /* blanc, petit roque  (O-O)   */
-    CASTLE_WQ  = 2, /* blanc, grand roque  (O-O-O) */
-    CASTLE_BK  = 4,
-    CASTLE_BQ  = 8,
-    CASTLE_ALL = 15
+  CASTLE_WK  = 1, /* blanc, petit roque  (O-O)   */
+  CASTLE_WQ  = 2, /* blanc, grand roque  (O-O-O) */
+  CASTLE_BK  = 4,
+  CASTLE_BQ  = 8,
+  CASTLE_ALL = 15
 };
 
 /* ---- Encodage des coups ----------------------------------------------
@@ -171,46 +171,46 @@ typedef uint32_t Move;
 #define MOVE_NONE ((Move)0)
 
 typedef enum {
-    MF_QUIET        = 0,
-    MF_DOUBLE_PUSH  = 1,
-    MF_CASTLE_KING  = 2,
-    MF_CASTLE_QUEEN = 3,
-    MF_CAPTURE      = 4,
-    MF_EP_CAPTURE   = 5,
-    MF_PROMO_N      = 8,
-    MF_PROMO_B      = 9,
-    MF_PROMO_R      = 10,
-    MF_PROMO_Q      = 11,
-    MF_PROMO_CAP_N  = 12,
-    MF_PROMO_CAP_B  = 13,
-    MF_PROMO_CAP_R  = 14,
-    MF_PROMO_CAP_Q  = 15
+  MF_QUIET        = 0,
+  MF_DOUBLE_PUSH  = 1,
+  MF_CASTLE_KING  = 2,
+  MF_CASTLE_QUEEN = 3,
+  MF_CAPTURE      = 4,
+  MF_EP_CAPTURE   = 5,
+  MF_PROMO_N      = 8,
+  MF_PROMO_B      = 9,
+  MF_PROMO_R      = 10,
+  MF_PROMO_Q      = 11,
+  MF_PROMO_CAP_N  = 12,
+  MF_PROMO_CAP_B  = 13,
+  MF_PROMO_CAP_R  = 14,
+  MF_PROMO_CAP_Q  = 15
 } MoveFlag;
 
 static inline Move move_make(Square from, Square to, MoveFlag flag) {
-    return (Move)from | ((Move)to << 8) | ((Move)flag << 16);
+  return (Move)from | ((Move)to << 8) | ((Move)flag << 16);
 }
 static inline Square move_from(Move m) {
-    return (Square)(m & 0xFF);
+  return (Square)(m & 0xFF);
 }
 static inline Square move_to(Move m) {
-    return (Square)((m >> 8) & 0xFF);
+  return (Square)((m >> 8) & 0xFF);
 }
 static inline MoveFlag move_flag(Move m) {
-    return (MoveFlag)((m >> 16) & 0xF);
+  return (MoveFlag)((m >> 16) & 0xF);
 }
 
 static inline bool move_is_promotion(Move m) {
-    return move_flag(m) >= MF_PROMO_N;
+  return move_flag(m) >= MF_PROMO_N;
 }
 static inline bool move_is_capture(Move m) {
-    MoveFlag f = move_flag(m);
-    return f == MF_CAPTURE || f == MF_EP_CAPTURE || f >= MF_PROMO_CAP_N;
+  MoveFlag f = move_flag(m);
+  return f == MF_CAPTURE || f == MF_EP_CAPTURE || f >= MF_PROMO_CAP_N;
 }
 /* Piece obtenue par la promotion, NO_PIECE_TYPE si ce n'est pas une promo. */
 static inline PieceType move_promo_type(Move m) {
-    if (!move_is_promotion(m)) return NO_PIECE_TYPE;
-    return (PieceType)(KNIGHT + ((move_flag(m) - MF_PROMO_N) & 3));
+  if (!move_is_promotion(m)) return NO_PIECE_TYPE;
+  return (PieceType)(KNIGHT + ((move_flag(m) - MF_PROMO_N) & 3));
 }
 
 /* ---- Position --------------------------------------------------------
@@ -224,21 +224,21 @@ static inline PieceType move_promo_type(Move m) {
  * desynchroniser. Les listes de pieces sont une optimisation de phase 4.
  */
 typedef struct {
-    Piece board[BOARD_SIZE];
-    Color side_to_move;
-    uint8_t castling;        /* masque CASTLE_*                       */
-    Square ep_square;        /* SQ_NONE si pas de prise en passant    */
-    uint16_t halfmove_clock; /* demi-coups depuis capture ou poussee  */
-    uint16_t fullmove_number;
-    uint64_t key; /* cle de Zobrist */
+  Piece board[BOARD_SIZE];
+  Color side_to_move;
+  uint8_t castling;        /* masque CASTLE_*                       */
+  Square ep_square;        /* SQ_NONE si pas de prise en passant    */
+  uint16_t halfmove_clock; /* demi-coups depuis capture ou poussee  */
+  uint16_t fullmove_number;
+  uint64_t key; /* cle de Zobrist */
 } Position;
 
 /* Le record connu de coups legaux dans une position est 218. */
 #define MAX_MOVES 256
 
 typedef struct {
-    Move moves[MAX_MOVES];
-    int count;
+  Move moves[MAX_MOVES];
+  int count;
 } MoveList;
 
 #endif /* LF_TYPES_H */

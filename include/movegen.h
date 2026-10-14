@@ -5,10 +5,10 @@
 #include "types.h"
 
 static inline void movelist_clear(MoveList *list) {
-    list->count = 0;
+  list->count = 0;
 }
 static inline void movelist_add(MoveList *list, Move m) {
-    if (list->count < MAX_MOVES) list->moves[list->count++] = m;
+  if (list->count < MAX_MOVES) list->moves[list->count++] = m;
 }
 
 /* Tous les coups pseudo-legaux (le roi peut rester en echec : a filtrer
