@@ -32,8 +32,9 @@ uint64_t perft_divide(const Position *pos, int depth) {
     if (!board_do_move(pos, m, &next)) continue;
     uint64_t n = (depth <= 1) ? 1 : perft(&next, depth - 1);
     total += n;
-    printf("%c%c%c%c: %llu\n", 'a' + square_file(move_from(m)), '1' + square_rank(move_from(m)),
-           'a' + square_file(move_to(m)), '1' + square_rank(move_to(m)), (unsigned long long)n);
+    char buf[6];
+    move_to_uci(m, buf);
+    printf("%s: %llu\n", buf, (unsigned long long)n);
   }
   printf("\nNodes searched: %llu\n", (unsigned long long)total);
   return total;
