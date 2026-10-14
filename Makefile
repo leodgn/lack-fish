@@ -1,0 +1,97 @@
+# Makefile de lack-fish.
+#
+#   make           -> build/lack-fish (optimise, warnings = erreurs)
+#   make debug     -> build/lack-fish-debug, avec ASan + UBSan (remplace valgrind)
+#   make test      -> compile et lance la suite de tests (en mode debug)
+#   make perft     -> suite perft (test de correction de movegen, hors CI)
+#                     make perft ARGS=--heavy  pour les profondeurs lourdes
+#   make run       -> lance le moteur en interactif
+#   make fmt       -> clang-format sur tout le code
+#   make clean     -> supprime build/
+
+CC      := gcc
+CSTD    := -std=c17
+WARN    := -Wall -Wextra -Werror -Wshadow -Wstrict-prototypes
+# -Wconversion est instructif mais bruyant (`Square to = from + 8;` le declenche).
+# A activer si l'equipe le decide : make WARN="$(WARN) -Wconversion"
+
+INC     := -Iinclude
+# -MMD -MP : genere les .d pour que make recompile quand un .h change.
+DEPFLAGS := -MMD -MP
+
+RELEASE_FLAGS := -O3 -DNDEBUG
+DEBUG_FLAGS   := -O0 -g3 -fsanitize=address,undefined -fno-omit-frame-pointer
+
+BUILD   := build
+BIN     := $(BUILD)/lack-fish
+BIN_DBG := $(BUILD)/lack-fish-debug
+BIN_TEST:= $(BUILD)/run-tests
+BIN_PERFT:= $(BUILD)/run-perft
+ARGS    :=
+
+# main.c est isole : les tests ont leur propre main et relient le reste.
+SRC       := $(filter-out src/main.c,$(wildcard src/*.c))
+# perft_suite.c a son propre main -> binaire separe, pas dans run-tests.
+TEST_SRC  := $(filter-out tests/perft_suite.c,$(wildcard tests/*.c))
+PERFT_SRC := tests/perft_suite.c
+
+OBJ_REL  := $(patsubst %.c,$(BUILD)/release/%.o,$(SRC) src/main.c)
+OBJ_DBG  := $(patsubst %.c,$(BUILD)/debug/%.o,$(SRC) src/main.c)
+OBJ_TEST := $(patsubst %.c,$(BUILD)/debug/%.o,$(SRC)) \
+            $(patsubst %.c,$(BUILD)/debug/%.o,$(TEST_SRC))
+# perft tourne en release : en -O0 sous ASan c'est ~50x plus lent.
+OBJ_PERFT := $(patsubst %.c,$(BUILD)/release/%.o,$(SRC)) \
+             $(patsubst %.c,$(BUILD)/release/%.o,$(PERFT_SRC))
+
+.PHONY: all debug test perft run fmt fmt-check clean help
+.DEFAULT_GOAL := all
+
+all: $(BIN)
+debug: $(BIN_DBG)
+
+$(BIN): $(OBJ_REL)
+	@mkdir -p $(dir $@)
+	$(CC) $(RELEASE_FLAGS) $^ -o $@
+
+$(BIN_DBG): $(OBJ_DBG)
+	@mkdir -p $(dir $@)
+	$(CC) $(DEBUG_FLAGS) $^ -o $@
+
+$(BIN_TEST): $(OBJ_TEST)
+	@mkdir -p $(dir $@)
+	$(CC) $(DEBUG_FLAGS) $^ -o $@
+
+$(BIN_PERFT): $(OBJ_PERFT)
+	@mkdir -p $(dir $@)
+	$(CC) $(RELEASE_FLAGS) $^ -o $@
+
+$(BUILD)/release/%.o: %.c
+	@mkdir -p $(dir $@)
+	$(CC) $(CSTD) $(WARN) $(INC) -Itests $(DEPFLAGS) $(RELEASE_FLAGS) -c $< -o $@
+
+$(BUILD)/debug/%.o: %.c
+	@mkdir -p $(dir $@)
+	$(CC) $(CSTD) $(WARN) $(INC) -Itests $(DEPFLAGS) $(DEBUG_FLAGS) -c $< -o $@
+
+test: $(BIN_TEST)
+	./$(BIN_TEST)
+
+perft: $(BIN_PERFT)
+	./$(BIN_PERFT) $(ARGS)
+
+run: $(BIN)
+	./$(BIN)
+
+fmt:
+	clang-format -i $(wildcard src/*.c include/*.h tests/*.c tests/*.h)
+
+fmt-check:
+	clang-format --dry-run --Werror $(wildcard src/*.c include/*.h tests/*.c tests/*.h)
+
+clean:
+	rm -rf $(BUILD)
+
+help:
+	@sed -n '3,15p' Makefile
+
+-include $(shell find $(BUILD) -name '*.d' 2>/dev/null)

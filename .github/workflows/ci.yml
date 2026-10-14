@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build (release, -Werror)
+        run: make
+
+      - name: Build (debug, sanitizers)
+        run: make debug
+
+      - name: Tests
+        run: make test
+
+# `make fmt-check` n'est volontairement pas ici : la version de clang-format de
+# l'image CI peut differer de celle des dev et rendre la CI rouge sans faute de
+# personne. Le formatage est verifie en local via `make fmt` (checklist de PR).
+#
+# `make perft` sera ajoute ici des que le jalon de la phase 1 sera atteint.
