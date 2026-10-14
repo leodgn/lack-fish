@@ -13,8 +13,11 @@ void board_clear(Position *pos);
 /* Renvoie true si la FEN est valide ; pos n'est pas modifiee sinon. */
 bool board_from_fen(Position *pos, const char *fen);
 
-/* Ecrit la FEN de pos dans buf (taille >= 100). */
-void board_to_fen(const Position *pos, char *buf, size_t size);
+/* Ecrit la FEN de pos dans buf. Renvoie la longueur de la FEN sans le
+ * '\0' final, selon la convention de snprintf : une valeur >= size
+ * signifie que le resultat a ete tronque. Un buffer de 100 suffit
+ * toujours. */
+int board_to_fen(const Position *pos, char *buf, size_t size);
 
 void board_print(const Position *pos);
 

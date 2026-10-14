@@ -14,6 +14,8 @@ int main(void) {
   test_attacks();
   printf("== board ==\n");
   test_board();
+  printf("== fen ==\n");
+  test_fen();
   printf("== movegen ==\n");
   test_movegen();
 
