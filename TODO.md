@@ -86,7 +86,7 @@ mailbox 10x12, il n'y a pas de tables d'attaque à construire. Reste :
       6 champs : placement, trait, roques, prise en passant, demi-coups, coup.
       Doit **rejeter** une FEN invalide sans corrompre `pos`.
       Tests dans `tests/test_board.c` (déjà écrits, à décommenter).
-- [ ] **`board_to_fen` + `board_print`** — `@toi`
+- [x] **`board_to_fen` + `board_print`** — `@toi`
       Aller-retour FEN → Position → FEN identique pour les 6 positions de test.
 - [ ] **Génération pseudo-légale** — `@dev-C1` + `@dev-C2` — `src/movegen.c`
       Découper la PR par famille : pions (poussées, doubles, captures,

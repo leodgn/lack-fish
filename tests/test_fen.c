@@ -140,6 +140,96 @@ static void accept_en_passant(void) {
   CHECK(pos.board[SQ_E1 + 10] == EMPTY);
 }
 
+/* L'aller-retour : from_fen -> to_fen doit redonner la chaine d'origine.
+ * Un seul helper teste les DEUX fonctions l'une contre l'autre.
+ *
+ * Ne vaut que pour des FEN canoniques : droits de roque dans l'ordre
+ * KQkq, un seul espace entre les champs. Les formes inhabituelles sont
+ * acceptees en lecture mais ressortent normalisees, donc elles n'ont
+ * rien a faire ici. */
+static void roundtrip(const char *fen) {
+  Position pos, relu;
+  char out[100];
+
+  CHECK(board_from_fen(&pos, fen));
+
+  int len = board_to_fen(&pos, out, sizeof out);
+  CHECK(strcmp(out, fen) == 0);
+  CHECK(len == (int)strlen(fen));
+
+  /* La FEN produite doit etre relisible et redonner la MEME position.
+   * On compare champ par champ plutot qu'avec un memcmp sur la struct :
+   * Position contient du padding entre fullmove_number et key, et le
+   * standard ne garantit pas son contenu apres une affectation. */
+  CHECK(board_from_fen(&relu, out));
+  CHECK(memcmp(pos.board, relu.board, sizeof pos.board) == 0);
+  CHECK(pos.side_to_move == relu.side_to_move);
+  CHECK(pos.castling == relu.castling);
+  CHECK(pos.ep_square == relu.ep_square);
+  CHECK(pos.halfmove_clock == relu.halfmove_clock);
+  CHECK(pos.fullmove_number == relu.fullmove_number);
+  CHECK(pos.key == relu.key);
+}
+
+static void roundtrip_all(void) {
+  /* Les positions de reference de perft. */
+  roundtrip(FEN_START);
+  roundtrip(FEN_KIWIPETE);
+  roundtrip("8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1");
+  roundtrip("r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1");
+  roundtrip("rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8");
+  roundtrip("r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10");
+
+  /* Case de prise en passant presente. */
+  roundtrip(FEN_AFTER_E4);
+
+  /* Compteurs non triviaux : "13" fait deux caracteres, donc un %u qui
+   * n'ecrirait qu'un chiffre serait pris ici. */
+  roundtrip("4k3/8/8/8/8/8/8/4K3 w - - 13 42");
+  roundtrip("4k3/8/8/8/8/8/8/4K3 b - - 99 1000");
+
+  /* Rangees qui FINISSENT par des cases vides : c'est le cas qui attrape
+   * un compteur de vides non vide en fin de rangee. Sans ce vidage,
+   * "k7" ressortirait "k" et la FEN serait invalide. */
+  roundtrip("k7/8/8/8/8/8/8/K7 w - - 0 1");
+  roundtrip("1k6/8/8/8/8/8/8/6K1 w - - 0 1");
+
+  /* Rangees qui COMMENCENT par des cases vides, et alternances. */
+  roundtrip("7k/8/8/8/8/8/8/7K w - - 0 1");
+  roundtrip("p1p1p1pk/8/8/8/8/8/8/P1P1P1PK w - - 0 1");
+
+  /* Tous les droits de roque, et aucun. */
+  roundtrip("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1");
+  roundtrip("r3k2r/8/8/8/8/8/8/R3K2R b - - 0 1");
+  roundtrip("r3k2r/8/8/8/8/8/8/R3K2R w Kq - 0 1");
+  roundtrip("r3k2r/8/8/8/8/8/8/R3K2R w Qk - 0 1");
+}
+
+/* La convention de snprintf : le retour est la longueur VOULUE, donc
+ * une valeur >= size signale une troncature. */
+static void truncation(void) {
+  Position pos;
+  CHECK(board_from_fen(&pos, FEN_START));
+
+  char petit[10];
+  int len = board_to_fen(&pos, petit, sizeof petit);
+
+  CHECK(len == (int)strlen(FEN_START));     /* la longueur qu'il aurait fallu */
+  CHECK(len >= (int)sizeof petit);          /* donc l'appelant detecte la troncature */
+  CHECK(strlen(petit) == sizeof petit - 1); /* rempli... */
+  CHECK(strncmp(petit, FEN_START, sizeof petit - 1) == 0); /* ...et correct */
+
+  /* Cas limite : un seul octet, il ne reste de la place que pour le '\0'. */
+  char minuscule[1];
+  CHECK(board_to_fen(&pos, minuscule, sizeof minuscule) == (int)strlen(FEN_START));
+  CHECK(minuscule[0] == '\0');
+
+  /* Un buffer de 100 suffit toujours, comme annonce dans board.h. */
+  char large[100];
+  CHECK(board_to_fen(&pos, large, sizeof large) < (int)sizeof large);
+  CHECK(strcmp(large, FEN_START) == 0);
+}
+
 static void reject_malformed(void) {
   /* Structure : il manque des champs. */
   reject("");
@@ -193,4 +283,6 @@ void test_fen(void) {
   accept_castling_subsets();
   accept_en_passant();
   reject_malformed();
+  roundtrip_all();
+  truncation();
 }

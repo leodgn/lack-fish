@@ -1,9 +1,11 @@
 #include "board.h"
 
+#include <stddef.h>
 #include <stdio.h>
 #include <string.h>
 
 #include "attacks.h"
+#include "types.h"
 #include "zobrist.h"
 
 /* Caracteres FEN, indexes par Piece (EMPTY exclu). */
@@ -161,9 +163,80 @@ bool board_from_fen(Position *pos, const char *fen) {
   return true;
 }
 
-void board_to_fen(const Position *pos, char *buf, size_t size) {
-  (void)pos;
-  if (size > 0) buf[0] = '\0'; /* TODO(@toi) phase 1 */
+static void flush_empty(char *out, size_t *n, int *empty) {
+  if (*empty > 0) {
+    out[(*n)++] = (char)('0' + *empty);
+    *empty      = 0;
+  }
+}
+
+/* Ecrit le champ de placement ("rnbqkbnr/pppppppp/8/..."). out >= 80. */
+static void write_placement(const Position *pos, char *out) {
+  size_t n = 0;
+
+  for (int rank = 7; rank >= 0; rank--) {
+    int empty = 0;
+
+    for (int file = 0; file < 8; file++) {
+      Piece p = pos->board[square_make(file, rank)];
+
+      if (p == EMPTY) {
+        empty++;
+        continue;
+      }
+      /* Une piece : on ecrit d'abord les vides en attente. */
+      flush_empty(out, &n, &empty);
+      out[n++] = PIECE_CHARS[p - 1];
+    }
+    /* Fin de rangee : vider le compteur, sinon une rangee finissant par
+     * des cases vides les perdrait. */
+    flush_empty(out, &n, &empty);
+
+    if (rank > 0) out[n++] = '/';
+  }
+  out[n] = '\0';
+}
+
+/* Ecrit les droits de roque sous forme "KQkq" (ordre canonique) ou "-".
+ * out >= 5. */
+static void write_castling(const Position *pos, char *out) {
+  size_t n = 0;
+
+  if (pos->castling & CASTLE_WK) out[n++] = 'K';
+  if (pos->castling & CASTLE_WQ) out[n++] = 'Q';
+  if (pos->castling & CASTLE_BK) out[n++] = 'k';
+  if (pos->castling & CASTLE_BQ) out[n++] = 'q';
+  if (n == 0) out[n++] = '-';
+
+  out[n] = '\0';
+}
+
+/* Ecrit la case de prise en passant sous forme "e3", ou "-". out >= 3. */
+static void write_ep(const Position *pos, char *out) {
+  size_t n = 0;
+
+  if (pos->ep_square == SQ_NONE) {
+    out[n++] = '-';
+  } else {
+    out[n++] = (char)('a' + square_file(pos->ep_square));
+    out[n++] = (char)('1' + square_rank(pos->ep_square));
+  }
+
+  out[n] = '\0';
+}
+
+int board_to_fen(const Position *pos, char *buf, size_t size) {
+  char placement[80], roques[5], ep[3];
+
+  write_placement(pos, placement);
+  write_castling(pos, roques);
+  write_ep(pos, ep);
+
+  /* Un seul snprintf borne : il tronque proprement si buf est trop petit,
+   * et il renvoie la longueur qu'il aurait fallu. */
+  return snprintf(buf, size, "%s %c %s %s %u %u", placement,
+                  pos->side_to_move == WHITE ? 'w' : 'b', roques, ep, pos->halfmove_clock,
+                  pos->fullmove_number);
 }
 
 void move_to_uci(Move m, char *buf) {
