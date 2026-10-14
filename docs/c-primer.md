@@ -62,8 +62,9 @@ Deux erreurs à reconnaître du premier coup d'œil :
 ### `static` : deux sens totalement différents
 
 ```c
-static Bitboard knight_attacks[64];   /* au niveau fichier : PRIVÉ au .c       */
-                                      /* (l'équivalent du `private` Java)       */
+static const char PIECE_CHARS[] = "PNBRQKpnbrqk";  /* niveau fichier :      */
+                                                   /* PRIVÉ au .c           */
+                                                   /* (le `private` de Java)*/
 
 void f(void) {
     static int compteur = 0;          /* dans une fonction : variable persistante */
@@ -75,13 +76,13 @@ Le premier sens est celui que tu utiliseras tout le temps : **toute fonction ou
 variable qui n'est pas dans un `.h` doit être `static`**. Ça évite les collisions
 de noms entre modules et permet au compilateur d'optimiser.
 
-Et `static inline` dans un header (comme `bb_popcount` dans `bitboard.h`) : ça
+Et `static inline` dans un header (comme `square_make` dans `types.h`) : ça
 permet de mettre le corps de petites fonctions dans le `.h` sans provoquer de
 `multiple definition`. C'est le motif C pour « fonction courte et rapide
 partagée ».
 
 > **Pas de namespaces en C.** D'où notre convention : chaque fonction publique
-> est préfixée par son module — `board_from_fen`, `bb_popcount`, `search_run`.
+> est préfixée par son module — `board_from_fen`, `attacks_square`, `search_run`.
 
 ---
 
@@ -142,8 +143,9 @@ free(buf);             /* BUG : double free    */
 ```
 
 **Bonne nouvelle pour ce projet** : un moteur d'échecs n'a presque pas besoin du
-tas. Les bitboards sont des `uint64_t`, les `MoveList` sont des tableaux de
-taille fixe sur la pile, les positions sont copiées. Le **seul** `malloc` du
+tas. Le plateau est un tableau de taille fixe **dans** la struct `Position`, les
+`MoveList` sont des tableaux de taille fixe sur la pile, et les positions sont
+copiées (copy-make). Le **seul** `malloc` du
 projet est la table de transposition (`tt_init` dans `src/tt.c`). Un seul endroit
 à surveiller, c'est voulu.
 
@@ -168,65 +170,132 @@ UB que tu croiseras ici :
 - **Hors bornes**, y compris `tab[-1]` et `tab[taille]`.
 - **Débordement signé.** `INT_MAX + 1` est de l'UB. En non-signé, ça boucle
   proprement (et c'est défini).
-- **Décalage ≥ la largeur du type.** C'est **le** piège du projet :
+- **Mélange signé / non signé.** C'est le piège de *notre* représentation.
+  `Square` est un `uint8_t`, mais les offsets de direction sont des `int`
+  négatifs (`-21`, `-10`...). En C, une opération entre les deux **convertit le
+  signé vers le non signé**, donc `(Square)(21 - 21 - 1)` ne vaut pas `-1` mais
+  `255`. Et `board[255]` est hors du tableau de 120 cases.
 
   ```c
-  Bitboard b = 1 << 40;     /* FAUX : `1` est un int (32 bits) → UB      */
-  Bitboard b = 1ULL << 40;  /* JUSTE : 1ULL est un unsigned long long    */
+  Square sq = SQ_A1;        // 21
+  board[sq - 30];           // DANGER : 21 - 30 devient 247, pas -9
+  board[square_offset(sq, -30)];  // le calcul se fait en int, puis on cast
   ```
 
-  C'est insidieux : `1 << 20` marche, le bug ne se déclenche qu'à partir de la
-  case 32, donc ton moteur jouera correctement... jusqu'au moment où il touche
-  les quatre rangées du haut. **Dans tout ce projet, un décalage sur bitboard
-  s'écrit `1ULL << sq`.** `bitboard.h` fournit `bb_square(sq)` pour ne pas y
-  penser.
+  C'est pour ça que `square_offset()` existe et fait `(int)sq + offset` : le
+  calcul se fait en `int`, et la bordure garantit que le résultat d'un
+  déplacement **d'un seul pas** depuis une case réelle reste dans `[0, 119]`.
+  Si tu composes plusieurs pas sans tester `OFFBOARD` entre temps, cette
+  garantie tombe.
 
-  UBSan (dans `make debug`) attrape exactement ça au runtime.
+- **Lecture hors bornes de `board[]`.** Le corollaire : la bordure ne te protège
+  que si tu testes `OFFBOARD` **à chaque pas** d'un rayon. Si tu continues après
+  une sentinelle, tu sors du tableau — et là, ASan t'arrête net avec la ligne
+  exacte. C'est précisément le genre de bug qu'on ne veut pas chercher à la main.
 
----
+## 5. Le mailbox 10x12 : la représentation du plateau
 
-## 5. Manipulation de bits : le cœur du moteur
+C'est le cœur du moteur, et c'est aussi la partie la plus liée à ton cours
+d'architecture : on choisit une disposition mémoire telle que la question
+« suis-je sorti du plateau ? » devienne une simple lecture de tableau, au lieu
+d'un calcul.
 
-Un bitboard = un `uint64_t` = 64 cases = 1 bit par case. « Où sont les cavaliers
-blancs » tient dans un registre, et une question comme « quelles cases les pions
-blancs attaquent-ils » devient deux décalages et un `|`. C'est directement ton
-cours d'architecture.
+Le plateau est **un tableau de 120 cases** : 12 rangées de 10 colonnes, dont les
+64 cases réelles sont entourées d'une bordure marquée `OFFBOARD`.
 
-```c
-b & mask     /* intersection                      */
-b | mask     /* union                             */
-b ^ mask     /* différence symétrique (bascule)   */
-~b           /* complément                        */
-b << 8       /* décale d'une rangée vers le haut  */
-b >> 1       /* décale d'une colonne vers la... voir plus bas */
+```
+   110 ... 119      <- bordure (2 rangées, car le cavalier saute 2 rangées)
+   100 ... 109      <- bordure
+    90 | 91 ... 98 | 99     rangée 8   (a8 = 91)
+    ...
+    20 | 21 ... 28 | 29     rangée 1   (a1 = 21)
+    10 ...  19      <- bordure
+     0 ...   9      <- bordure
 ```
 
-**Attention au bord.** `b << 1` décale d'une colonne vers la droite, mais ce qui
-sortait en h déborde sur la colonne a de la rangée suivante : le bitboard est un
-tableau 8×8 aplati, pas un tore. D'où les masques de type
-`(b & ~FILE_A_BB) >> 1`.
+Une case se calcule avec `square_make(file, rank)` = `(rank + 2) * 10 + file + 1`.
 
-Les builtins GCC/Clang (instructions machine POPCNT / TZCNT) :
+**Pourquoi 10 colonnes et non 8.** Dans un tableau de 8×8, un cavalier en h1
+(case 7) avec l'offset « +1 rangée, +2 colonnes » (+10) atterrit sur la case 17,
+c'est-à-dire b3. L'index est valide, dans les bornes, aucune lecture mémoire
+fautive : **rien ne détecte** que la pièce a traversé le bord droit et resurgi à
+gauche. Il faudrait écrire un test de débordement de colonne pour chaque
+direction de chaque pièce, et en oublier un seul fausse perft.
+
+Avec la bordure, toute sortie atterrit sur une sentinelle, et le test devient
+unique et identique partout :
 
 ```c
-__builtin_popcountll(b)   /* nombre de bits à 1  -> bb_popcount  */
-__builtin_ctzll(b)        /* index du bit de poids faible (b != 0) -> bb_lsb */
+if (pos->board[sq + offset] == OFFBOARD) continue;
 ```
 
-D'où l'idiome le plus fréquent de tout le code, l'itération sur les pièces :
+**Pourquoi une seule colonne de bordure suffit** alors que le cavalier déborde de
+2 colonnes : parce que l'index `-1` d'une rangée est l'index `9` de la rangée
+précédente, qui est justement une case de bordure. Le débordement « fait le
+tour » et tombe quand même sur une sentinelle. En revanche il faut **2 rangées**
+de bordure en haut et en bas, puisque le cavalier saute 2 rangées.
+
+### Les offsets
 
 ```c
-Bitboard cavaliers = pos->pieces[WHITE][KNIGHT];
-while (cavaliers) {
-    Square sq = bb_pop_lsb(&cavaliers);   /* retire et renvoie le bit bas */
-    ...                                   /* traite la case sq            */
++1   une colonne à droite        +10  une rangée vers le haut
++11  diagonale haut-droite       +9   diagonale haut-gauche
+```
+
+Tout le reste s'en déduit (`src/attacks.c`) :
+
+```c
+cavalier : ±8, ±12, ±19, ±21        (= ±(10±2) et ±(20±1))
+roi      : ±1, ±9, ±10, ±11
+fou      : ±9, ±11                  (rayons)
+tour     : ±1, ±10                  (rayons)
+```
+
+### Les deux boucles à connaître
+
+Pièce sautante (cavalier, roi) — on teste chaque destination :
+
+```c
+for (int d = 0; d < 8; d++) {
+    Square to = square_offset(from, DIR_KNIGHT[d]);
+    if (pos->board[to] == OFFBOARD) continue;
+    ...
 }
 ```
 
-`b &= b - 1` efface le bit de poids faible : vérifie-le à la main sur `0b1100`,
-ça vaut la peine de le comprendre une fois.
+Pièce glissante (fou, tour, dame) — on suit le rayon, et **la condition d'arrêt
+du rayon *est* le test de bord** :
 
----
+```c
+for (int d = 0; d < 4; d++) {
+    const int dir = DIR_ROOK[d];
+    for (Square to = square_offset(from, dir);; to = square_offset(to, dir)) {
+        Piece target = pos->board[to];
+        if (target == OFFBOARD) break;          // sortie du plateau
+        if (target == EMPTY) { /* coup simple */ continue; }
+        if (piece_color(target) != us) { /* capture */ }
+        break;                                   // une pièce bloque le rayon
+    }
+}
+```
+
+C'est tout. Pas d'arithmétique de colonnes, pas de cas particulier aux bords.
+
+### Le contenu d'une case
+
+Un seul octet encode la pièce **et** sa couleur (`EMPTY`, `W_PAWN`...`B_KING`,
+`OFFBOARD`), avec des accesseurs dans `types.h` : `piece_color`, `piece_type`,
+`piece_make`, `piece_is_real`. Ne compare jamais à la main : `piece_type(p) == ROOK`
+est lisible, `p == 4 || p == 10` ne l'est pas.
+
+### Ce que ça coûte
+
+Les cases vont de 0 à 119, donc elles ne tiennent plus sur 6 bits : `Move` est
+un `uint32_t` (8 bits de départ, 8 d'arrivée, 4 de flags) au lieu d'un
+`uint16_t`. Et un mailbox est plus lent qu'une représentation en bitboards,
+parce que compter le matériel ou trouver toutes les pièces d'un type demande de
+parcourir les 64 cases au lieu d'une instruction `POPCNT`. On l'accepte
+sciemment : la phase 1 vise un perft **juste**, pas rapide.
 
 ## 6. Chaînes de caractères
 
@@ -301,7 +370,8 @@ avec un rapport lisible, sans gdb.
 Avant d'ouvrir une PR, relis ton diff avec cette liste :
 
 - [ ] Chaque variable est initialisée à la déclaration.
-- [ ] Tout décalage sur bitboard utilise `1ULL`, pas `1`.
+- [ ] Tout déplacement teste `OFFBOARD` avant de lire la case.
+- [ ] Les offsets signés passent par `square_offset()`, jamais par `sq + off` brut.
 - [ ] Les paramètres pointeurs non modifiés sont `const`.
 - [ ] Les fonctions/variables non déclarées dans un `.h` sont `static`.
 - [ ] Tout nouveau header a son include guard `LF_<NOM>_H`.
@@ -319,3 +389,5 @@ Avant d'ouvrir une PR, relis ton diff avec cette liste :
   domaine : bitboards, magic bitboards, alpha-beta, perft.
 - [Perft Results](https://www.chessprogramming.org/Perft_Results) — les nombres
   de référence contre lesquels on teste la génération de coups.
+- [10x12 Board](https://www.chessprogramming.org/10x12_Board) — notre
+  représentation, avec les tables d'offsets d'origine.

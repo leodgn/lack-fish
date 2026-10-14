@@ -1,17 +1,17 @@
 #include "tests.h"
 
-#include "bitboard.h"
 #include "zobrist.h"
 
 int tests_run    = 0;
 int tests_failed = 0;
 
 int main(void) {
-    bitboard_init();
     zobrist_init();
 
-    printf("== bitboard ==\n");
-    test_bitboard();
+    printf("== squares ==\n");
+    test_squares();
+    printf("== attacks ==\n");
+    test_attacks();
     printf("== board ==\n");
     test_board();
     printf("== movegen ==\n");

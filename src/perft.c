@@ -2,7 +2,7 @@
 
 #include <stdio.h>
 
-#include "bitboard.h"
+#include "attacks.h"
 #include "board.h"
 #include "movegen.h"
 

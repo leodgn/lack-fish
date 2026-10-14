@@ -1,6 +1,6 @@
 # lack-fish
 
-Un moteur d'échecs écrit en C, parlant le protocole UCI, basé sur des bitboards.
+Un moteur d'échecs écrit en C, parlant le protocole UCI, basé sur une représentation **mailbox 10x12**.
 
 ## Compiler et lancer
 
@@ -51,13 +51,27 @@ compile_flags.txt   fait marcher clangd (complétion, diagnostics) dans nvim/VS 
                    │                    │
                movegen.c ─── perft.c ───┤  génération de coups + son test de correction
                    │                    │
-                board.c                 │  FEN, copy-make, détection d'échec
+                board.c                 │  FEN, copy-make, affichage
                    │                    │
-              bitboard.c   zobrist.c ───┘  primitives 64 bits, tables d'attaque, hachage
+              attacks.c    zobrist.c ───┘  offsets de direction, détection d'attaque, hachage
 ```
 
-Dépendances dirigées vers le bas : `bitboard` ne connaît rien de `board`, qui ne
+Dépendances dirigées vers le bas : `attacks` ne connaît rien de `board`, qui ne
 connaît rien de `search`.
+
+## Représentation du plateau
+
+Mailbox **10x12** : un tableau de 120 cases, soit les 64 cases réelles entourées
+d'une bordure de cases `OFFBOARD`. Un déplacement qui sort du plateau atterrit
+toujours sur une sentinelle, jamais de l'autre côté du plateau — le test de bord
+est donc une simple lecture, identique pour toutes les pièces :
+
+```c
+if (pos->board[sq + offset] == OFFBOARD) continue;
+```
+
+`a1 = 21`, `h8 = 98`, `square_make(file, rank) = (rank + 2) * 10 + file + 1`.
+Les détails et la justification sont dans [`docs/c-primer.md`](docs/c-primer.md) §5.
 
 ## Documentation
 
