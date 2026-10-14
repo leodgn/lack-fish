@@ -82,7 +82,7 @@ La géométrie du plateau est **déjà faite** (`src/attacks.c` : offsets,
 `attacks_square()`, détection d'échec) et testée — c'est le bénéfice principal du
 mailbox 10x12, il n'y a pas de tables d'attaque à construire. Reste :
 
-- [ ] **Parseur FEN** — `@toi` — `src/board.c` → `board_from_fen`
+- [x] **Parseur FEN** — `@toi` — `src/board.c` → `board_from_fen`
       6 champs : placement, trait, roques, prise en passant, demi-coups, coup.
       Doit **rejeter** une FEN invalide sans corrompre `pos`.
       Tests dans `tests/test_board.c` (déjà écrits, à décommenter).

@@ -37,6 +37,7 @@ extern int tests_failed;
 void test_squares(void);
 void test_attacks(void);
 void test_board(void);
+void test_fen(void);
 void test_movegen(void);
 
 #endif /* LF_TESTS_H */
