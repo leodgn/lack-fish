@@ -3,3 +3,5 @@
 -Itests
 -Wall
 -Wextra
+-Wshadow
+-Wstrict-prototypes
