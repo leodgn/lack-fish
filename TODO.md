@@ -88,7 +88,7 @@ mailbox 10x12, il n'y a pas de tables d'attaque à construire. Reste :
       Tests dans `tests/test_board.c` (déjà écrits, à décommenter).
 - [x] **`board_to_fen` + `board_print`** — `@toi`
       Aller-retour FEN → Position → FEN identique pour les 6 positions de test.
-- [ ] **Génération pseudo-légale** — `@dev-C1` + `@dev-C2` — `src/movegen.c`
+- [x] **Génération pseudo-légale** — `@dev-C1` + `@dev-C2` — `src/movegen.c`
       Découper la PR par famille : pions (poussées, doubles, captures,
       promotions, prise en passant) / cavaliers+roi / glissantes / roques.
       **Une famille = une PR**, sinon la revue est impossible.
