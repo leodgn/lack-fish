@@ -121,7 +121,7 @@ passer un test).
 
 Dès que la phase 1 est mergée, ces trois chantiers sont indépendants.
 
-- [ ] **UCI complet** — `@toi` — `src/uci.c`
+- [x] **UCI complet** — `@toi` — `src/uci.c`
       `position fen ... moves ...`, parsing de `go wtime/btime/winc/binc/movestogo`
       → budget temps, `info depth/score/nodes/nps/pv`, `stop`, `setoption`.
       Test : rejouer un log UCI enregistré et vérifier les réponses.
