@@ -11,6 +11,16 @@
 /* Caracteres FEN, indexes par Piece (EMPTY exclu). */
 static const char PIECE_CHARS[] = "PNBRQKpnbrqk";
 
+//droit à retirer 
+static const uint8_t CASTLE_CLEAR[BOARD_SIZE] = { 
+    [SQ_E1] = CASTLE_WK | CASTLE_WQ, //0011 blanc perd deux roques
+    [SQ_H1] = CASTLE_WK, //0001 blanc perd petit roque
+    [SQ_A1] = CASTLE_WQ, //0010 blanc perd grand roque
+    [SQ_E8] = CASTLE_BK | CASTLE_BQ, //1100 noir perd les deux
+    [SQ_H8] = CASTLE_BK, //0100 noir perd petit roque 
+    [SQ_A8] = CASTLE_BQ, //1000 noir perd grand roque
+};
+
 static bool parse_placement(Position *pos, const char *s) {
   const char *p = s;
   int file      = 0;
@@ -272,7 +282,41 @@ bool board_in_check(const Position *pos, Color c) {
 }
 
 bool board_do_move(const Position *pos, Move m, Position *out) {
-  (void)m;
-  *out = *pos;
-  return false; /* TODO(@dev-C1) phase 1 */
+  *out = *pos; // copie la position
+  const Color us = pos -> side_to_move;
+  const Square from = move_from(m), to = move_to(m);
+  const MoveFlag flag = move_flag(m);
+  const Piece moved = pos->board[from];
+
+  out->board[to] = moved;
+  out ->board[from] = EMPTY;
+
+  if(flag == MF_EP_CAPTURE){
+    out->board[square_offset(to , - pawn_push_dir(us))] = EMPTY;
+  }
+  else if(flag == MF_CASTLE_KING){
+    out->board[square_offset(to, -1)] = out->board[square_offset(to,+1)];
+    out->board[square_offset(to,+1)] = EMPTY;
+  }
+  else if (flag == MF_CASTLE_QUEEN){
+    out->board[square_offset(to, +1)] = out->board[square_offset(to,-2)];
+    out->board[square_offset(to,-2)] = EMPTY;
+  }
+  else if (move_is_promotion(m)){
+    out->board[to] = piece_make(us,move_promo_type(m));
+  }
+  out-> ep_square = (flag == MF_DOUBLE_PUSH)? square_offset(from,pawn_push_dir(us)): SQ_NONE;
+
+  out->castling &= (uint8_t)~(CASTLE_CLEAR[from] | CASTLE_CLEAR[to]);
+
+  //horloge
+  out->halfmove_clock = (piece_type(moved) == PAWN || move_is_capture(m)) ? 0 : pos->halfmove_clock + 1;
+  if (us == BLACK) out->fullmove_number++;
+
+  out->side_to_move = color_opposite(us);
+  if (board_in_check(out, us)) return false;
+  out->key = zobrist_key(out);
+  return true;
+  /* TODO(@dev-C1) phase 1 */
 }
+
