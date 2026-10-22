@@ -252,7 +252,14 @@ void uci_loop(void) {
     char *args;
 
     if (strcmp(line, "uci") == 0) {
+      /* La version vient du Makefile (-DLF_VERSION, voir VERSION la-bas) et
+       * non de uci.h, qui est gele : ENGINE_NAME reste le nom du moteur.
+       * Le #else couvre une compilation sans le Makefile. */
+#ifdef LF_VERSION
+      printf("id name %s %s\n", ENGINE_NAME, LF_VERSION);
+#else
       printf("id name %s\n", ENGINE_NAME);
+#endif
       printf("id author %s\n", ENGINE_AUTHOR);
       print_options();
       printf("uciok\n");
