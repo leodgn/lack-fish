@@ -14,6 +14,26 @@ void search_stop(void) {
   stop_requested = true;
 }
 
+static int negaMax(const Position *pos, int depth, Move *best_move){
+  if (depth == 0) return eval_position(pos);
+  int max = -EVAL_INFINITE;
+  MoveList l;
+  movegen_pseudo_legal(pos, &l);
+  for (int i = 0; i<= MAX_MOVES; i++){
+    Move cur_move = l.moves[l.count ++];
+    Position next;
+    if (board_do_move(pos,cur_move,&next))continue;
+    int score = -negaMax(&next, depth-1, NULL);
+    if(score > max ){
+      max = score;
+      if (best_move) *best_move = l.moves[i];
+    }
+
+    
+  }
+  return max;
+}
+
 SearchResult search_run(const Position *pos, const SearchLimits *limits) {
   (void)limits;
   SearchResult r = {MOVE_NONE, 0, 0, 0, 0};
@@ -23,24 +43,7 @@ SearchResult search_run(const Position *pos, const SearchLimits *limits) {
   Move best_move;
   int score = negaMax(pos,limits->depth, &best_move);
   r.best_move  = best_move;
+  r.score = score;
+  return r;
 }
-static int negaMax(const Position *pos, int depth, Move *best_move){
-  if (depth == 0) return eval_position(pos);
-  int max = -INFINITY;
-  MoveList l;
-  movegen_pseudo_legal(pos, &l);
-  for (int i = 0; i<= MAX_MOVES; i++){
-    Move cur_move = l.moves[l.count ++];
-    if ( cur_move == MOVE_NONE) break ;
-    Position next;
-    if (board_do_move(pos,cur_move,&next)){
-      int score = -negaMax(&next, depth-1, NULL);
-      if(score > max ){
-        max = score;
-        if (best_move) *best_move = l.moves[i];
-      }
 
-    }
-  }
-  return max;
-}
