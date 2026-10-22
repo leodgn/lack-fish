@@ -12,6 +12,7 @@
 #define DOT_RADIUS (BLOCK_SIZE / 6.0f)
 #define RING_OUTER (BLOCK_SIZE * 0.50f)
 #define RING_INNER (BLOCK_SIZE * 0.42f)
+#define DEPTH 3
 
 static const Color LIGHT        = {240, 217, 181, 255};
 static const Color DARK         = {181, 136, 99, 255};
@@ -98,7 +99,7 @@ static void draw_highlights(int sel_file, int sel_rank) {
   DrawRectangle((int)s.x, (int)s.y, BLOCK_SIZE, BLOCK_SIZE, SELECT_COLOR);
 }
 static void draw_targets(int sel_file, const bool targets[8][8]) {
-   if (sel_file < 0) return;
+  if (sel_file < 0) return;
   for (int f = 0; f < 8; f++) {
     for (int r = 0; r < 8; r++) {
       if (!targets[f][r]) continue;
@@ -121,15 +122,26 @@ int main(void) {
   SetTargetFPS(60);
 
   int sel_file = -1, sel_rank = -1;
-  bool targets[8][8] = {{false}};
+  bool targets[8][8]  = {{false}};
+  bool engine_pending = false;
+  GameState state     = GAME_ON;
 
   while (!WindowShouldClose()) {
-    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+
+    if (engine_pending) {
+      bridge_engine_move(DEPTH);
+      engine_pending = false;
+    }
+    state = bridge_game_state();
+
+    if (state == GAME_ON && !engine_pending && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
       int f, r;
       if (screen_to_square(GetMousePosition(), false, &f, &r)) {
         if (sel_file >= 0 && targets[f][r]) { // piece est selectionnee et on clique sur une de
                                               // ses target -> on joue
-          bridge_play(sel_file, sel_rank, f, r); sel_file = -1;
+          bridge_play(sel_file, sel_rank, f, r);
+          sel_file       = -1;
+          engine_pending = true;
         } else if (is_mine(f, r) &&
                    bridge_targets(f, r, targets) >
                        0) { // clique sur une de nos pieces qui peut bouger -> on selectionne
@@ -140,15 +152,24 @@ int main(void) {
         }
       }
     }
-      BeginDrawing();
-      ClearBackground(RAYWHITE);
-      draw_board();
-      draw_highlights(sel_file, sel_rank);
-      draw_pieces(textures);
-      draw_targets(sel_file,targets);
-      EndDrawing();
+    BeginDrawing();
+    ClearBackground(RAYWHITE);
+    draw_board();
+    draw_highlights(sel_file, sel_rank);
+    draw_pieces(textures);
+    draw_targets(sel_file, targets);
+
+    if (state != GAME_ON) {
+      const char *msg = (state == GAME_CHECKMATE) ? "Checkmate" : "Pat";
+      DrawRectangle(0, SCREEN_WIDTH / 2 - 40, SCREEN_WIDTH, 80,
+                    (Color){0, 0, 0, 160}); /* bandeau sombre */
+      int w = MeasureText(msg, 40);
+      DrawText(msg, (SCREEN_WIDTH - w) / 2, SCREEN_WIDTH/ 2 - 20, 40, WHITE);
     }
-    unload_pieces(textures);
-    CloseWindow();
-    return 0;
+
+    EndDrawing();
   }
+  unload_pieces(textures);
+  CloseWindow();
+  return 0;
+}

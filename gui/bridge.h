@@ -22,5 +22,12 @@ int bridge_targets(int from_file, int from_rank, bool targets[8][8]);
  * Promotion : dame par defaut, pour l'instant. */
 bool bridge_play(int from_file, int from_rank, int to_file, int to_rank);
 
+/* Fait jouer le moteur a la profondeur donnee. false s'il n'a aucun coup. */
+bool bridge_engine_move(int depth);
+
+/* Etat de la partie, pour savoir si elle est finie. */
+typedef enum { GAME_ON, GAME_CHECKMATE, GAME_STALEMATE } GameState;
+GameState bridge_game_state(void);
+
 #endif
 

@@ -65,3 +65,23 @@ bool bridge_play(int from_file, int from_rank, int to_file, int to_rank){
     }   
     return false;
 }
+
+bool bridge_engine_move(int depth) {
+  SearchLimits limits = {depth, 0, 0, NULL};   /* profondeur fixe, pas de temps, pas de callback */
+  SearchResult r = search_run(&g_pos, &limits);
+  if (r.best_move == MOVE_NONE) return false;
+  Position next;
+  board_do_move(&g_pos, r.best_move, &next);
+  g_pos = next;
+  return true;
+}
+
+GameState bridge_game_state(void) {
+  MoveList list;
+  movegen_legal(&g_pos, &list);
+  if (list.count > 0) return GAME_ON;
+    if(board_in_check(&g_pos,g_pos.side_to_move)){
+        return GAME_CHECKMATE;
+ }
+ return GAME_STALEMATE;
+}
