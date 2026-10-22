@@ -4,7 +4,6 @@
 #include "eval.h"
 #include "movegen.h"
 #include "types.h"
-#include <math.h>
 #include <stdio.h>
 
 /* Profondeur fixe quand l'interface n'en impose pas. Une partie se joue a la
@@ -23,22 +22,28 @@ void search_stop(void) {
   stop_requested = true;
 }
 
-static int negaMax(const Position *pos, int depth, Move *best_move) {
+static int nega_max(const Position *pos, int depth, int alpha, int beta, Move *best_move) {
   if (depth == 0) return eval_position(pos);
   int max = -EVAL_INFINITE;
   MoveList l;
+
   movegen_pseudo_legal(pos, &l);
   bool has_legal = false;
+
   for (int i = 0; i < l.count; i++) {
     Move cur_move = l.moves[i];
     Position next;
+
     if (!board_do_move(pos, cur_move, &next)) continue;
     has_legal = true;
-    int score = -negaMax(&next, depth - 1, NULL);
+
+    int score = -nega_max(&next, depth - 1, -beta, -alpha, NULL);
     if (score > max) {
       max = score;
+      if (score > alpha) alpha = score;
       if (best_move != NULL) *best_move = l.moves[i];
     }
+    if (score >= beta) return max;
   }
 
   /* Aucun coup legal : mat ou pat. Rendre max (-EVAL_INFINITE) serait faux,
@@ -59,7 +64,7 @@ SearchResult search_run(const Position *pos, const SearchLimits *limits) {
   /* MOVE_NONE et pas 1 : si negaMax ne trouve aucun coup, uci_loop sait
    * traduire MOVE_NONE en "bestmove 0000", alors que 1 est un coup bidon. */
   Move best_move = MOVE_NONE;
-  int score      = negaMax(pos, depth, &best_move);
+  int score      = nega_max(pos, depth, -EVAL_INFINITE, EVAL_INFINITE, &best_move);
 
   r.best_move = best_move;
   r.score     = score;
