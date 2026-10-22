@@ -33,8 +33,8 @@ static int negaMax(const Position *pos, int depth, Move *best_move) {
     Move cur_move = l.moves[i];
     Position next;
     if (!board_do_move(pos, cur_move, &next)) continue;
-    has_legal  = true;
-    int score  = -negaMax(&next, depth - 1, NULL);
+    has_legal = true;
+    int score = -negaMax(&next, depth - 1, NULL);
     if (score > max) {
       max = score;
       if (best_move != NULL) *best_move = l.moves[i];
