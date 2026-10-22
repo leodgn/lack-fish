@@ -38,20 +38,6 @@ check() {
   fi
 }
 
-# Comme check, mais pour les verifications qui ont besoin d'un
-# board_do_move fonctionnel. Tant que c'est un stub (phase 1, @dev-C1),
-# perft vaut 0 et aucun coup ne s'applique : on saute, pour ne pas afficher
-# des echecs qui n'ont rien a voir avec l'UCI. Elles s'activeront toutes
-# seules le jour du merge.
-check_domove() {
-  if [ "$HAS_DOMOVE" = no ]; then
-    skipped=$((skipped + 1))
-    echo "  skip $1 (board_do_move est encore un stub)"
-    return
-  fi
-  check "$@"
-}
-
 # Comme check, mais pour les lignes info : elles sont emises par le rappel
 # on_iteration, que seul l'approfondissement iteratif appelle. Tant que
 # search_run est le stub de phase 2 (@dev-C2), uci_info n'est jamais appelee
@@ -65,14 +51,6 @@ check_search_info() {
   check "$@"
 }
 
-# board_do_move est-il implemente ? perft(1) vaut 20 si oui, 0 si non.
-if printf 'position startpos\ngo perft 1\nquit\n' | timeout 10 "$ENGINE" 2>&1 |
-   grep -q 'Nodes searched: 20$'; then
-  HAS_DOMOVE=yes
-else
-  HAS_DOMOVE=no
-fi
-
 # La recherche rapporte-t-elle ses iterations ? Elle le fait en appelant le
 # rappel on_iteration de SearchLimits, ce que le stub de phase 2 ne fait pas.
 # Sans lui, uci_info n'est jamais appelee et aucune ligne info ne sort.
@@ -84,7 +62,6 @@ else
 fi
 
 echo "== session UCI sur $ENGINE =="
-[ "$HAS_DOMOVE" = yes ] || echo "   (board_do_move non implemente : les cas qui en dependent sont sautes)"
 
 # -- poignee de main ---------------------------------------------------------
 check "uci repond uciok"            'uci\nquit\n'              '^uciok$'
@@ -99,15 +76,15 @@ check "ligne vide ignoree"          '\nisready\nquit\n'        '^readyok$'
 check "fin de flux sans quit"       'isready\n'                '^readyok$'
 
 # -- position + perft : des nombres verifiables ------------------------------
-check_domove "perft 1 depart"              'position startpos\ngo perft 1\nquit\n'  'Nodes searched: 20$'
-check_domove "perft 3 depart"              'position startpos\ngo perft 3\nquit\n'  'Nodes searched: 8902$'
-check_domove "position fen + perft"        'position fen r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1\ngo perft 2\nquit\n' 'Nodes searched: 2039$'
-check_domove "moves appliques"             'position startpos moves e2e4 e7e5\ngo perft 1\nquit\n' 'Nodes searched: 29$'
-check_domove "ucinewgame remet a zero"     'position startpos moves e2e4\nucinewgame\ngo perft 1\nquit\n' 'Nodes searched: 20$'
+check "perft 1 depart"              'position startpos\ngo perft 1\nquit\n'  'Nodes searched: 20$'
+check "perft 3 depart"              'position startpos\ngo perft 3\nquit\n'  'Nodes searched: 8902$'
+check "position fen + perft"        'position fen r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1\ngo perft 2\nquit\n' 'Nodes searched: 2039$'
+check "moves appliques"             'position startpos moves e2e4 e7e5\ngo perft 1\nquit\n' 'Nodes searched: 29$'
+check "ucinewgame remet a zero"     'position startpos moves e2e4\nucinewgame\ngo perft 1\nquit\n' 'Nodes searched: 20$'
 check "coup illegal signale"        'position startpos moves e2e5\nquit\n' '^info string unknown move e2e5$'
 
 # -- go : toutes les formes doivent rendre un bestmove -----------------------
-check_domove "go depth rend un bestmove"   'position startpos\ngo depth 1\nquit\n'      '^bestmove [a-h][1-8][a-h][1-8]'
+check "go depth rend un bestmove"   'position startpos\ngo depth 1\nquit\n'      '^bestmove [a-h][1-8][a-h][1-8]'
 check "go movetime rend un coup"    'position startpos\ngo movetime 50\nquit\n'  '^bestmove '
 check "go pendule rend un coup"     'position startpos\ngo wtime 10000 btime 10000 winc 100 binc 100\nquit\n' '^bestmove '
 check "go nu rend un coup"          'position startpos\ngo\nquit\n'              '^bestmove '
@@ -123,8 +100,7 @@ check "d affiche le trait"          'position startpos\nd\nquit\n'  'trait: blan
 # setoption est implemente et verifie ici. Les lignes info le sont aussi
 # cote UCI, mais elles ne peuvent pas etre observees : elles sortent du
 # rappel on_iteration, que seul l'approfondissement iteratif de @dev-C2
-# appellera. Elles sont donc sautees, comme les cas qui dependent de
-# board_do_move, et s'activeront d'elles-memes au merge.
+# appellera. Elles sont donc sautees, et s'activeront d'elles-memes au merge.
 # ===========================================================================
 echo
 
@@ -171,7 +147,7 @@ check_search_info "score mate sur un mat en 1"  'position fen 6k1/5ppp/8/8/8/8/8
 echo
 if [ "$skipped" -gt 0 ]; then
   echo "$run verifications, $fail echecs, $skipped sautees"
-  echo "   (board_do_move implemente : $HAS_DOMOVE ; rappel de recherche : $HAS_SEARCH_INFO)"
+  echo "   (rappel de recherche on_iteration : $HAS_SEARCH_INFO)"
 else
   echo "$run verifications, $fail echecs"
 fi

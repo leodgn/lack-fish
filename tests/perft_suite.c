@@ -1,10 +1,8 @@
 /* perft_suite.c -- LE test de correction de la generation de coups.
  *
- * Binaire separe de `make test` (cible `make perft`), et volontairement absent
- * de la CI : tant que la generation de coups est en chantier, ces tests sont
- * rouges par construction, et une CI rouge en permanence bloquerait toutes les
- * PR de la phase 1. Des que le jalon de la phase 1 est atteint, on ajoute
- * `make perft` a la CI (voir TODO.md).
+ * Binaire separe de `make test` (cible `make perft`) parce qu'il tourne en
+ * release : sous ASan les profondeurs sont ~50x plus lentes. Depuis le jalon de
+ * la phase 1, il est lance en CI (profondeurs legeres seulement).
  *
  * Valeurs de reference : https://www.chessprogramming.org/Perft_Results
  * On ne "corrige" JAMAIS ces nombres pour faire passer le test.
@@ -75,7 +73,9 @@ static void run_suite(void) {
 
     Position pos;
     if (!board_from_fen(&pos, cases[i].fen)) {
-      printf("  SKIP #%d : board_from_fen pas encore implemente\n", i);
+      printf("  FAIL #%d : FEN refusee : %s\n", i, cases[i].fen);
+      tests_run++;
+      tests_failed++;
       continue;
     }
     printf("  perft(%d) sur %.30s...\n", cases[i].depth, cases[i].fen);
