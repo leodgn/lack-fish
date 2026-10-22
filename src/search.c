@@ -3,21 +3,18 @@
 #include "board.h"
 #include "eval.h"
 #include "movegen.h"
+#include "tt.h"
 #include "types.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <time.h>
 
-/* Profondeur fixe quand l'interface n'en impose pas. Une partie se joue a la
- * pendule : l'interface envoie wtime/btime et PAS de depth, donc
- * limits->depth vaut 0, ce qui signifie "illimite" (voir search.h). Faute de
- * gestion du temps, on se fixe une profondeur en dur plutot que de chercher
- * a l'infini. A remplacer par l'approfondissement iteratif + movetime_ms. */
 #define MAX_PV 64
 
 static volatile bool stop_requested = false;
 
 typedef struct {
+  uint64_t start;
   uint64_t deadline;
   uint64_t nodes;
   bool aborted;
@@ -49,6 +46,23 @@ static int nega_max(const Position *pos, int depth, int alpha, int beta, Move *b
   movegen_pseudo_legal(pos, &l);
   bool has_legal = false;
 
+  Move tt_move = MOVE_NONE;
+  TTEntry e;
+  if (tt_probe(pos->key, &e)) tt_move = e.best_move;
+
+  if (tt_move != MOVE_NONE) {
+    for (int i = 0; i < l.count; i++) {
+      if (l.moves[i] != tt_move) continue;
+      Move t     = l.moves[0];
+      l.moves[0] = tt_move;
+      l.moves[i] = t;
+      break;
+    }
+  }
+
+  const int alpha_orig = alpha;
+  Move local_best      = MOVE_NONE;
+
   for (int i = 0; i < l.count; i++) {
     Move cur_move = l.moves[i];
     Position next;
@@ -58,11 +72,15 @@ static int nega_max(const Position *pos, int depth, int alpha, int beta, Move *b
 
     int score = -nega_max(&next, depth - 1, -beta, -alpha, NULL, s);
     if (score > max) {
-      max = score;
+      max        = score;
+      local_best = l.moves[i];
       if (score > alpha) alpha = score;
       if (best_move != NULL) *best_move = l.moves[i];
     }
-    if (score >= beta) return max;
+    if (score >= beta) {
+      tt_store(pos->key, local_best, max, depth, TT_LOWER);
+      return max;
+    }
   }
 
   /* Aucun coup legal : mat ou pat. Rendre max (-EVAL_INFINITE) serait faux,
@@ -70,12 +88,15 @@ static int nega_max(const Position *pos, int depth, int alpha, int beta, Move *b
    * proche et un mat lointain se valent, ce qui suffit pour l'instant. */
   if (!has_legal) return board_in_check(pos, pos->side_to_move) ? -EVAL_MATE : 0;
 
+  const TTFlag flag = (max > alpha_orig) ? TT_EXACT : TT_UPPER;
+  tt_store(pos->key, local_best, max, depth, flag);
   return max;
 }
 
 SearchResult search_run(const Position *pos, const SearchLimits *limits) {
   SearchResult r = {MOVE_NONE, -EVAL_INFINITE, 0, 0, 0};
-  SearchCtx ctx  = {(limits->movetime_ms > 0) ? now_ms() + limits->movetime_ms : UINT64_MAX, 0,
+  SearchCtx ctx  = {now_ms(),
+                    (limits->movetime_ms > 0) ? now_ms() + limits->movetime_ms : UINT64_MAX, 0,
                     false};
 
   const int max_depth = (limits->depth > 0) ? limits->depth : MAX_PV;
@@ -85,6 +106,17 @@ SearchResult search_run(const Position *pos, const SearchLimits *limits) {
     int score      = nega_max(pos, d, -EVAL_INFINITE, EVAL_INFINITE, &iter_move, &ctx);
 
     if (ctx.aborted || stop_requested) break;
+
+    if (limits->on_iteration != NULL) {
+      const SearchInfo info = {.depth   = d,
+                               .score   = score,
+                               .mate_in = 0,
+                               .nodes   = ctx.nodes,
+                               .time_ms = now_ms() - ctx.start,
+                               .pv      = NULL,
+                               .pv_len  = 0};
+      limits->on_iteration(&info);
+    }
 
     r.best_move = iter_move;
     r.score     = score;
