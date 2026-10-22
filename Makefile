@@ -43,6 +43,21 @@ BIN_TEST:= $(BUILD)/run-tests
 BIN_PERFT:= $(BUILD)/run-perft
 ARGS    :=
 
+# VERSION ne vient d'aucun fichier : poser un tag ou salir l'arbre ne modifie
+# la date d'aucune source, donc make ne recompile rien et le binaire garde la
+# chaine de la compilation precedente. C'est le garde-fou --dirty qui tombe
+# exactement dans le cas ou il sert.
+#
+# Ce temoin materialise VERSION dans un fichier dont la date ne bouge QUE
+# quand la chaine change, et dont uci.o (seul utilisateur de LF_VERSION)
+# depend. Pas de .PHONY ici : un prerequis phony forcerait la recompilation a
+# chaque make.
+VERSION_STAMP := $(BUILD)/version.stamp
+
+$(VERSION_STAMP): FORCE
+	@mkdir -p $(dir $@)
+	@[ "$$(cat $@ 2>/dev/null)" = '$(VERSION)' ] || echo '$(VERSION)' > $@
+
 # main.c est isole : les tests ont leur propre main et relient le reste.
 SRC       := $(filter-out src/main.c,$(wildcard src/*.c))
 # perft_suite.c a son propre main -> binaire separe, pas dans run-tests.
@@ -57,7 +72,8 @@ OBJ_TEST := $(patsubst %.c,$(BUILD)/debug/%.o,$(SRC)) \
 OBJ_PERFT := $(patsubst %.c,$(BUILD)/release/%.o,$(SRC)) \
              $(patsubst %.c,$(BUILD)/release/%.o,$(PERFT_SRC))
 
-.PHONY: all debug test perft run release fmt fmt-check clean help
+.PHONY: all debug test perft run release fmt fmt-check clean help FORCE
+FORCE:
 .DEFAULT_GOAL := all
 
 all: $(BIN)
@@ -86,6 +102,10 @@ $(BUILD)/release/%.o: %.c
 $(BUILD)/debug/%.o: %.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CSTD) $(WARN) $(INC) -Itests $(DEPFLAGS) $(VERFLAGS) $(DEBUG_FLAGS) -c $< -o $@
+
+# Seul uci.c lit LF_VERSION : inutile de recompiler tout le moteur quand la
+# version change.
+$(BUILD)/release/src/uci.o $(BUILD)/debug/src/uci.o: $(VERSION_STAMP)
 
 test: $(BIN_TEST)
 	./$(BIN_TEST)
