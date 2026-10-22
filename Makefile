@@ -7,7 +7,7 @@
 #                     make perft ARGS=--heavy  pour les profondeurs lourdes
 #   make run       -> lance le moteur en interactif
 #   make fmt       -> clang-format sur tout le code
-#   make release   -> copie le binaire sous build/lack-fish-<version>
+#   make release   -> archive le binaire sous releases/lack-fish-<version>
 #   make clean     -> supprime build/
 
 CC      := gcc
@@ -37,6 +37,11 @@ VERSION  := $(shell git describe --tags --always --dirty 2>/dev/null || echo unk
 VERFLAGS := -DLF_VERSION='"$(VERSION)"'
 
 BUILD   := build
+# Binaires archives : hors de build/, qui est efface par make clean. Une
+# version archivee ne sert qu'a etre rejouee dans cutechess des semaines plus
+# tard, donc elle doit survivre a un make clean. Ignore par git : un binaire se
+# reconstruit depuis son tag, et sa diffusion passe par les releases GitHub.
+RELEASES := releases
 BIN     := $(BUILD)/lack-fish
 BIN_DBG := $(BUILD)/lack-fish-debug
 BIN_TEST:= $(BUILD)/run-tests
@@ -119,8 +124,9 @@ run: $(BIN)
 # Archive le binaire sous son nom de version, pour pouvoir opposer deux
 # versions dans cutechess-cli sans recompiler a chaque fois.
 release: $(BIN)
-	cp $(BIN) $(BUILD)/lack-fish-$(VERSION)
-	@echo "-> $(BUILD)/lack-fish-$(VERSION)"
+	@mkdir -p $(RELEASES)
+	cp $(BIN) $(RELEASES)/lack-fish-$(VERSION)
+	@echo "-> $(RELEASES)/lack-fish-$(VERSION)"
 
 fmt:
 	clang-format -i $(wildcard src/*.c include/*.h tests/*.c tests/*.h)
@@ -132,6 +138,6 @@ clean:
 	rm -rf $(BUILD)
 
 help:
-	@sed -n '3,15p' Makefile
+	@sed -n '3,11p' Makefile
 
 -include $(shell find $(BUILD) -name '*.d' 2>/dev/null)

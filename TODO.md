@@ -206,6 +206,12 @@ make test                     # re-vérifier après rebase
 git push --force-with-lease   # --force-with-lease, jamais --force
 ```
 
+### Sortir une version
+
+Les tags `vX.Y` servent à opposer deux binaires dans cutechess pour mesurer les
+progrès. La procédure complète (tag, `make release`, release GitHub, où mettre
+les Elo) est dans `docs/release.md`.
+
 ### Commits
 
 Un commit = une idée. Message : `module: verbe à l'impératif, en anglais`.
