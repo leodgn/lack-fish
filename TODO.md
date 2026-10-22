@@ -65,7 +65,7 @@ parallèle contre des stubs :
 - [x] `compile_flags.txt` pour clangd, `.clang-format`, `.gitignore`
 - [x] Mini framework de test (`tests/tests.h`)
 - [x] Suite perft avec les valeurs de référence, **en binaire séparé** (`make perft`)
-- [x] CI GitHub Actions : `make` + `make debug` + `make test`
+- [x] CI GitHub Actions : `make` + `make debug` + `make test` + `make perft`
 - [x] Boucle UCI minimale (`uci`, `isready`, `position`, `go`, `quit`) avec `setvbuf`
 - [x] `docs/c-primer.md`
 
