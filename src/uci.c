@@ -5,8 +5,12 @@
  */
 #include "uci.h"
 
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdnoreturn.h>
 #include <string.h>
 
 #include "attacks.h"
@@ -14,9 +18,14 @@
 #include "movegen.h"
 #include "perft.h"
 #include "search.h"
+#include "tt.h"
 #include "zobrist.h"
 
 #define UCI_LINE_MAX 8192
+#define UCI_HASH_DEFAULT 64
+#define UCI_HASH_MIN 1
+#define UCI_HASH_MAX 1024
+#define UCI_FALLBACK_DEPTH 4
 
 static Position g_pos;
 
@@ -30,6 +39,123 @@ static Move move_from_uci(const Position *pos, const char *str) {
     if (strcmp(buf, str) == 0) return list.moves[i];
   }
   return MOVE_NONE;
+}
+
+static bool split_options(char *args, char **name, char **value) {
+  if (strncmp(args, "name ", 5) != 0) return false;
+  *name  = args + 5;
+  *value = strstr(args + 5, " value ");
+  if (*value != NULL) {
+    **value = '\0';
+    *value += strlen(" value ");
+  }
+  return true;
+}
+
+static void print_otions(void) {
+  printf("option name Hash type spin default %d min %d max %d\n", UCI_HASH_DEFAULT,
+         UCI_HASH_MAX, UCI_HASH_MIN);
+  printf("option name Clear Hash type button\n");
+}
+
+/* Profondeur cherchee quand l'interface ne donne aucune limite : il faut
+ * bien s'arreter quelque part, et une recherche infinie non demandee fige
+ * l'interface. */
+
+uint64_t uci_time_budget(uint64_t remaining_ms, uint64_t inc_ms, int movestogo) {
+  /* movestogo absent (mort subite) : on suppose ~30 coups restants. */
+  const uint64_t n = (movestogo > 0) ? (uint64_t)movestogo : 30;
+
+  uint64_t budget = remaining_ms / n + inc_ms * 3 / 4;
+
+  /* Plafond : ne jamais engager plus que la pendule moins une marge pour la
+   * latence. Le plafond se calcule par SATURATION et s'applique toujours :
+   * remaining_ms est non signe, donc 20 - 50 vaudrait 18446744073709551586,
+   * et se contenter de sauter le plafond dans ce cas laisserait passer le
+   * terme d'increment -- "wtime 20 winc 2000" engagerait 1500 ms avec 20 ms
+   * au compteur. */
+  const uint64_t margin = 50;
+  const uint64_t cap    = (remaining_ms > margin) ? remaining_ms - margin : 0;
+  if (budget > cap) budget = cap;
+
+  /* Plancher : on rend toujours un coup, meme pendule vide -- mieux vaut
+   * depasser d'un cheveu que ne rien jouer du tout. */
+  if (budget < 10) budget = 10;
+  return budget;
+}
+
+void uci_parse_go(char *args, Color us, SearchLimits *out) {
+  uint64_t wtime = 0, btime = 0, winc = 0, binc = 0;
+  uint64_t movestogo = 0, depth = 0, nodes = 0, movetime = 0;
+  bool infinite = false;
+
+  /* Les parametres de "go" arrivent dans un ordre quelconque et chacun est
+   * suivi de sa valeur : on associe donc chaque mot-cle a l'ADRESSE de la
+   * variable ou ranger le nombre. La table pointe vers des locales, elle ne
+   * peut donc pas etre `static`. */
+  const struct {
+    const char *name;
+    uint64_t *dest;
+  } params[] = {
+      {"wtime", &wtime},         {"btime", &btime}, {"winc", &winc},   {"binc", &binc},
+      {"movestogo", &movestogo}, {"depth", &depth}, {"nodes", &nodes}, {"movetime", &movetime},
+  };
+  const size_t nparams = sizeof params / sizeof *params;
+
+  for (char *tok = strtok(args, " \t"); tok != NULL; tok = strtok(NULL, " \t")) {
+    /* "infinite" est le seul mot-cle sans valeur : il ne peut pas aller
+     * dans la table, qui avalerait le mot suivant comme etant la sienne. */
+    if (strcmp(tok, "infinite") == 0) {
+      infinite = true;
+      continue;
+    }
+    for (size_t i = 0; i < nparams; i++) {
+      if (strcmp(tok, params[i].name) != 0) continue;
+      const char *val = strtok(NULL, " \t"); /* la valeur est le mot suivant */
+      if (val != NULL) *params[i].dest = strtoull(val, NULL, 10);
+      break;
+    }
+    /* Un mot inconnu ("ponder", "mate", un coup de "searchmoves") est
+     * ignore : c'est ce qu'exige le protocole. */
+  }
+
+  out->depth        = (int)depth;
+  out->nodes_limit  = nodes;
+  out->movetime_ms  = movetime;
+  out->on_iteration = NULL;
+
+  /* Pendule -> budget, sauf si un movetime explicite a ete donne : celui-la
+   * est un ordre, il prime. */
+  if (out->movetime_ms == 0 && (wtime || btime)) {
+    const bool white = (us == WHITE);
+    out->movetime_ms =
+        uci_time_budget(white ? wtime : btime, white ? winc : binc, (int)movestogo);
+  }
+
+  /* Aucune limite du tout : on en pose une, sinon la recherche ne rendrait
+   * jamais la main. "infinite" demande precisement l'inverse. */
+  if (!infinite && out->depth == 0 && out->movetime_ms == 0 && out->nodes_limit == 0)
+    out->depth = UCI_FALLBACK_DEPTH;
+}
+
+static void uci_info(const SearchInfo *info) {
+  bool mate = info->mate_in != 0;
+  printf("info depth %d score %s %d nodes %llu nps %llu time %llu", info->depth,
+         mate ? "mate" : "cp", mate ? info->mate_in : info->score,
+         (unsigned long long)info->nodes,
+         (unsigned long long)(info->time_ms == 0 ? info->nodes * 1000
+                                                 : (info->nodes * 1000) / info->time_ms),
+         (unsigned long long)info->time_ms);
+
+  if (info->pv_len > 0) {
+    printf(" pv");
+    for (int i = 0; i < info->pv_len; i++) {
+      char buf[6];
+      move_to_uci(info->pv[i], buf);
+      printf(" %s", buf);
+    }
+  }
+  printf("\n");
 }
 
 static void cmd_position(char *args) {
@@ -50,7 +176,7 @@ static void cmd_position(char *args) {
     for (char *tok = strtok(moves, " \t\r\n"); tok; tok = strtok(NULL, " \t\r\n")) {
       Move m = move_from_uci(&g_pos, tok);
       if (m == MOVE_NONE) {
-        printf("info string coup inconnu %s\n", tok);
+        printf("info string unknown move %s\n", tok);
         break;
       }
       Position next;
@@ -61,25 +187,41 @@ static void cmd_position(char *args) {
 }
 
 static void cmd_go(char *args) {
-  SearchLimits limits = {0, 0, 0};
-
-  /* TODO(@toi) phase 2 : parser wtime/btime/winc/binc/movestogo
-   * et en deduire movetime_ms. */
+  /* perft est une extension hors protocole, et une action plutot qu'une
+   * limite : elle court-circuite la recherche. A traiter AVANT
+   * uci_parse_go, qui detruit `args` avec strtok. */
   char *p;
-  if ((p = strstr(args, "depth"))) limits.depth = atoi(p + 5);
-  if ((p = strstr(args, "movetime"))) limits.movetime_ms = (uint64_t)atoll(p + 8);
-  if ((p = strstr(args, "perft"))) {
+  if ((p = strstr(args, "perft")) != NULL) {
     perft_divide(&g_pos, atoi(p + 5));
     return;
   }
-  if (limits.depth == 0 && limits.movetime_ms == 0) limits.depth = 4;
 
-  SearchResult r = search_run(&g_pos, &limits);
-  char buf[6]    = "0000";
+  SearchLimits limits;
+  uci_parse_go(args, g_pos.side_to_move, &limits);
+  limits.on_iteration = uci_info;
+
+  const SearchResult r = search_run(&g_pos, &limits);
+  char buf[6]          = "0000";
   if (r.best_move != MOVE_NONE) move_to_uci(r.best_move, buf);
-  printf("info depth %d score cp %d nodes %llu\n", r.depth, r.score,
-         (unsigned long long)r.nodes);
   printf("bestmove %s\n", buf);
+}
+
+static void cmd_setoption(char *args) {
+  char *name  = NULL;
+  char *value = NULL;
+  long v;
+  if (!split_options(args, &name, &value)) return;
+
+  if (strcmp(name, "Hash") == 0 && value != NULL) {
+    v = strtol(value, NULL, 10);
+    if (v < UCI_HASH_MIN)
+      v = UCI_HASH_MIN;
+    else if (v > UCI_HASH_MAX)
+      v = UCI_HASH_MAX;
+    tt_init(v);
+  } else if (strcmp(name, "Clear Hash") == 0) {
+    tt_clear();
+  }
 }
 
 void uci_loop(void) {
@@ -87,6 +229,7 @@ void uci_loop(void) {
 
   zobrist_init();
   search_init();
+  tt_init(UCI_HASH_DEFAULT);
   board_from_fen(&g_pos, FEN_START);
 
   while (fgets(line, sizeof line, stdin)) {
@@ -95,6 +238,7 @@ void uci_loop(void) {
     if (strcmp(line, "uci") == 0) {
       printf("id name %s\n", ENGINE_NAME);
       printf("id author %s\n", ENGINE_AUTHOR);
+      print_otions();
       printf("uciok\n");
     } else if (strcmp(line, "isready") == 0) {
       printf("readyok\n");
@@ -103,7 +247,9 @@ void uci_loop(void) {
     } else if (strncmp(line, "position", 8) == 0) {
       cmd_position(line + 9);
     } else if (strncmp(line, "go", 2) == 0) {
-      cmd_go(line + 2);
+      cmd_go(line + 3);
+    } else if (strncmp(line, "setoption", 9) == 0) {
+      cmd_setoption(line + 10);
     } else if (strcmp(line, "stop") == 0) {
       search_stop();
     } else if (strcmp(line, "d") == 0) { /* extension de debug */

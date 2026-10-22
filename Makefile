@@ -3,7 +3,7 @@
 #   make           -> build/lack-fish (optimise, warnings = erreurs)
 #   make debug     -> build/lack-fish-debug, avec ASan + UBSan (remplace valgrind)
 #   make test      -> compile et lance la suite de tests (en mode debug)
-#   make perft     -> suite perft (test de correction de movegen, hors CI)
+#   make perft     -> suite perft (test de correction de movegen, lancee en CI)
 #                     make perft ARGS=--heavy  pour les profondeurs lourdes
 #   make run       -> lance le moteur en interactif
 #   make fmt       -> clang-format sur tout le code

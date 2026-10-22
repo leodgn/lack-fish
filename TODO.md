@@ -65,7 +65,7 @@ parallèle contre des stubs :
 - [x] `compile_flags.txt` pour clangd, `.clang-format`, `.gitignore`
 - [x] Mini framework de test (`tests/tests.h`)
 - [x] Suite perft avec les valeurs de référence, **en binaire séparé** (`make perft`)
-- [x] CI GitHub Actions : `make` + `make debug` + `make test`
+- [x] CI GitHub Actions : `make` + `make debug` + `make test` + `make perft`
 - [x] Boucle UCI minimale (`uci`, `isready`, `position`, `go`, `quit`) avec `setvbuf`
 - [x] `docs/c-primer.md`
 
@@ -98,14 +98,14 @@ mailbox 10x12, il n'y a pas de tables d'attaque à construire. Reste :
       de roque, case de prise en passant, compteurs, clé Zobrist ; renvoie
       `false` si le roi reste en échec. Avec le copy-make et une `Position`
       sans donnée dérivée, il n'y a qu'un seul tableau à mettre à jour.
-- [ ] **Harnais perft** — `@toi` — `src/perft.c` + `tests/perft_suite.c`
+- [x] **Harnais perft** — `@toi` — `src/perft.c` + `tests/perft_suite.c`
       `perft` et `perft_divide` sont déjà écrits et la suite de référence est en
       place ; le travail consiste à la faire passer, puis à vérifier les
       profondeurs lourdes avec `make perft ARGS=--heavy`.
-- [ ] **🎯 Jalon : `make perft ARGS=--heavy` vert sur toute la suite.**
-- [ ] Une fois le jalon atteint : **ajouter `make perft` à `.github/workflows/ci.yml`**
-      (il en est volontairement absent pendant la phase 1, sinon la CI serait
-      rouge en permanence et bloquerait toutes les PR — voir plus bas).
+- [x] **🎯 Jalon : `make perft ARGS=--heavy` vert sur toute la suite.**
+- [x] Une fois le jalon atteint : **ajouter `make perft` à `.github/workflows/ci.yml`**
+      — fait : la CI lance `make perft` après `make test`. Seules les profondeurs
+      légères y tournent ; les lourdes (`ARGS=--heavy`) restent en local.
 
 Debug de perft : quand un total est faux, on compare `go perft N` de notre
 moteur avec celui de Stockfish sur la **même** position, on repère le coup dont
@@ -121,7 +121,7 @@ passer un test).
 
 Dès que la phase 1 est mergée, ces trois chantiers sont indépendants.
 
-- [ ] **UCI complet** — `@toi` — `src/uci.c`
+- [x] **UCI complet** — `@toi` — `src/uci.c`
       `position fen ... moves ...`, parsing de `go wtime/btime/winc/binc/movestogo`
       → budget temps, `info depth/score/nodes/nps/pv`, `stop`, `setoption`.
       Test : rejouer un log UCI enregistré et vérifier les réponses.
