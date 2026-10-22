@@ -40,7 +40,9 @@ bool tt_probe(uint64_t key, TTEntry *out) {
 void tt_store(uint64_t key, Move best, int score, int depth, TTFlag flag) {
   if (!table) return;
   TTEntry *e = &table[key % entry_count];
-  /* TODO(@dev-C2) phase 3 : politique de remplacement (profondeur, age). */
+
+  if (e->depth > depth) return;
+
   e->key       = key;
   e->best_move = best;
   e->score     = (int16_t)score;
