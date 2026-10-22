@@ -3,6 +3,7 @@
 #include "board.h"
 #include "search.h"
 #include "zobrist.h"
+#include "movegen.h"
 
 static Position g_pos;   /* la partie en cours : seul bridge.c la voit */
 
@@ -17,4 +18,50 @@ char bridge_piece_at(int file, int rank) {
   Piece p = g_pos.board[square_make(file, rank)];
   if (!piece_is_real(p)) return '\0';
   return PIECE_CHARS[p - 1];
+}
+
+bool bridge_white_to_move(void){
+    return g_pos.side_to_move == WHITE;
+}
+
+int bridge_targets(int from_file, int from_rank, bool targets[8][8]){
+    MoveList list;
+    movegen_legal(&g_pos, &list);
+    const Square from = square_make(from_file,from_rank);
+    int n = 0;
+    for (int f = 0; f < 8; f++){
+        for (int r = 0; r < 8; r++){
+            targets[f][r]= false;
+        }
+    }
+    for ( int i = 0; i < list.count; i++){
+        Move m = list.moves[i];
+        if ( move_from(m) != from) continue;
+        Square to = move_to(m);
+        int f = square_file(to);
+        int r = square_rank(to);
+        if (!targets[f][r]){
+            targets[f][r] = true;
+            n++;
+        }
+    }
+    return n;
+}
+
+bool bridge_play(int from_file, int from_rank, int to_file, int to_rank){
+    MoveList list;
+    movegen_legal(&g_pos, &list);
+    const Square from = square_make(from_file, from_rank);
+    const Square to   = square_make(to_file, to_rank);
+
+    for (int i = 0; i < list.count; i++){
+        Move m = list.moves[i];
+        if (move_from(m) != from || move_to(m)!= to) continue;
+        if (move_is_promotion(m) && move_promo_type(m) != QUEEN) continue; //par defaut dame à modif plus tard
+        Position next;
+        board_do_move(&g_pos, m, &next);
+        g_pos = next;
+        return true;
+    }   
+    return false;
 }

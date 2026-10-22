@@ -7,24 +7,29 @@
 #define SCREEN_HEIGHT 800
 #define BLOCKS 8
 #define BLOCK_SIZE (SCREEN_WIDTH / BLOCKS)
-#define COORD_SIZE   16   
-#define COORD_MARGIN 4    
+#define COORD_SIZE 16
+#define COORD_MARGIN 4
+#define DOT_RADIUS (BLOCK_SIZE / 6.0f)
+#define RING_OUTER (BLOCK_SIZE * 0.50f)
+#define RING_INNER (BLOCK_SIZE * 0.42f)
 
-static const Color LIGHT = {240, 217, 181, 255};   
-static const Color DARK  = {181, 136, 99, 255};
+static const Color LIGHT        = {240, 217, 181, 255};
+static const Color DARK         = {181, 136, 99, 255};
+static const Color TARGET_COLOR = {0, 0, 0, 60};
+static const Color SELECT_COLOR = {255, 255, 0, 100};
 
 static Vector2 square_to_screen(int file, int rank, bool flipped) {
   int col = flipped ? 7 - file : file;
-  int row = flipped ? rank : 7 - rank;     
+  int row = flipped ? rank : 7 - rank;
   return (Vector2){(float)(col * BLOCK_SIZE), (float)(row * BLOCK_SIZE)};
 }
 
 static void draw_board(void) {
   for (int rank = 0; rank < BLOCKS; rank++) {
     for (int file = 0; file < BLOCKS; file++) {
-      Vector2 p   = square_to_screen(file, rank, false);
-      bool dark   = ((rank + file) % 2 == 0);
-      Color color = dark ? DARK : LIGHT;        
+      Vector2 p        = square_to_screen(file, rank, false);
+      bool dark        = ((rank + file) % 2 == 0);
+      Color color      = dark ? DARK : LIGHT;
       Color text_color = dark ? LIGHT : DARK;
       DrawRectangle((int)p.x, (int)p.y, BLOCK_SIZE, BLOCK_SIZE, color);
       if (rank == 0) {
@@ -41,7 +46,7 @@ static void draw_board(void) {
   }
 }
 
-static const char PIECE_CHARS[] = "PNBRQKpnbrqk";   
+static const char PIECE_CHARS[]  = "PNBRQKpnbrqk";
 static const char *PIECE_FILES[] = {"wp", "wn", "wb", "wr", "wq", "wk",
                                     "bp", "bn", "bb", "br", "bq", "bk"};
 static void load_pieces(Texture2D textures[12]) {
@@ -53,37 +58,97 @@ static void load_pieces(Texture2D textures[12]) {
 }
 
 static void unload_pieces(Texture2D textures[12]) {
-  for (int i = 0; i < 12; i++) UnloadTexture(textures[i]);
+  for (int i = 0; i < 12; i++)
+    UnloadTexture(textures[i]);
 }
 
 static void draw_pieces(const Texture2D textures[12]) {
   for (int rank = 0; rank < BLOCKS; rank++) {
     for (int file = 0; file < BLOCKS; file++) {
-      char c = bridge_piece_at(file,rank);
+      char c = bridge_piece_at(file, rank);
       if (c == '\0') continue;
-      int i = (int)(strchr(PIECE_CHARS, c) - PIECE_CHARS);
-      Vector2 p = square_to_screen(file,rank,false);
+      int i         = (int)(strchr(PIECE_CHARS, c) - PIECE_CHARS);
+      Vector2 p     = square_to_screen(file, rank, false);
       Rectangle src = {0, 0, (float)textures[i].width, (float)textures[i].height};
       Rectangle dst = {p.x, p.y, BLOCK_SIZE, BLOCK_SIZE};
       DrawTexturePro(textures[i], src, dst, (Vector2){0, 0}, 0.0f, WHITE);
     }
   }
 }
+
+static bool screen_to_square(Vector2 m, bool flipped, int *file, int *rank) {
+  int col = (int)(m.x / BLOCK_SIZE);
+  int row = (int)(m.y / BLOCK_SIZE);
+  if (col < 0 || col > 7 || row < 0 || row > 7) return false;
+  *file = flipped ? 7 - col : col;
+  *rank = flipped ? row : 7 - row;
+  return true;
+}
+
+static bool is_mine(int file, int rank) {
+  char c = bridge_piece_at(file, rank);
+  if (c == '\0') return false;
+  bool white_piece = (c >= 'A' && c <= 'Z');
+  return white_piece == bridge_white_to_move();
+}
+
+static void draw_highlights(int sel_file, int sel_rank) {
+  if (sel_file < 0) return;
+  Vector2 s = square_to_screen(sel_file, sel_rank, false);
+  DrawRectangle((int)s.x, (int)s.y, BLOCK_SIZE, BLOCK_SIZE, SELECT_COLOR);
+}
+static void draw_targets(int sel_file, const bool targets[8][8]) {
+   if (sel_file < 0) return;
+  for (int f = 0; f < 8; f++) {
+    for (int r = 0; r < 8; r++) {
+      if (!targets[f][r]) continue;
+      Vector2 p  = square_to_screen(f, r, false);
+      Vector2 cx = {p.x + BLOCK_SIZE / 2.0f, p.y + BLOCK_SIZE / 2.0f};
+
+      if (bridge_piece_at(f, r) == '\0')
+        DrawCircleV(cx, DOT_RADIUS, TARGET_COLOR);
+      else
+        DrawRing(cx, RING_INNER, RING_OUTER, 0, 360, 32, TARGET_COLOR);
+    }
+  }
+}
+
 int main(void) {
-  InitWindow(SCREEN_WIDTH,SCREEN_HEIGHT, "lack-fish");
+  InitWindow(SCREEN_WIDTH, SCREEN_HEIGHT, "lack-fish");
   Texture2D textures[12];
   load_pieces(textures);
   bridge_init();
   SetTargetFPS(60);
 
-  while (!WindowShouldClose()) {   
-    BeginDrawing();
-    ClearBackground(RAYWHITE);
-    draw_board();
-    draw_pieces(textures);
-    EndDrawing();
+  int sel_file = -1, sel_rank = -1;
+  bool targets[8][8] = {{false}};
+
+  while (!WindowShouldClose()) {
+    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+      int f, r;
+      if (screen_to_square(GetMousePosition(), false, &f, &r)) {
+        if (sel_file >= 0 && targets[f][r]) { // piece est selectionnee et on clique sur une de
+                                              // ses target -> on joue
+          bridge_play(sel_file, sel_rank, f, r); sel_file = -1;
+        } else if (is_mine(f, r) &&
+                   bridge_targets(f, r, targets) >
+                       0) { // clique sur une de nos pieces qui peut bouger -> on selectionne
+          sel_file = f;
+          sel_rank = r;
+        } else {
+          sel_file = -1;
+        }
+      }
+    }
+      BeginDrawing();
+      ClearBackground(RAYWHITE);
+      draw_board();
+      draw_highlights(sel_file, sel_rank);
+      draw_pieces(textures);
+      draw_targets(sel_file,targets);
+      EndDrawing();
+    }
+    unload_pieces(textures);
+    CloseWindow();
+    return 0;
   }
-  unload_pieces(textures);
-  CloseWindow();
-  return 0;
-}
