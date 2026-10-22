@@ -108,7 +108,9 @@ echo
 # Une interface ne propose que les options que le moteur ANNONCE en reponse a
 # "uci". Sans la ligne `option name ...`, personne ne peut regler le Hash.
 check "uci annonce l option Hash"   'uci\nquit\n'  '^option name Hash type spin'
-check "annonce les bornes du Hash"  'uci\nquit\n'  '^option name Hash type spin default [0-9]+ min [0-9]+ max [0-9]+'
+# Les VALEURS, pas juste la forme : 'min [0-9]+ max [0-9]+' acceptait
+# "min 1024 max 1", ce qui a laisse passer une inversion des arguments.
+check "annonce les bornes du Hash"  'uci\nquit\n'  '^option name Hash type spin default 64 min 1 max 1024$'
 
 # setoption ne doit pas planter, et doit appeler tt_init.
 check "setoption Hash puis isready" 'uci\nsetoption name Hash value 128\nisready\nquit\n' '^readyok$'

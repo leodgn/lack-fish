@@ -52,10 +52,25 @@ static bool split_options(char *args, char **name, char **value) {
   return true;
 }
 
-static void print_otions(void) {
+static void print_options(void) {
   printf("option name Hash type spin default %d min %d max %d\n", UCI_HASH_DEFAULT,
-         UCI_HASH_MAX, UCI_HASH_MIN);
+         UCI_HASH_MIN, UCI_HASH_MAX);
   printf("option name Clear Hash type button\n");
+}
+
+/* Rend les arguments de `cmd` si la ligne EST cette commande, NULL sinon.
+ *
+ * Un prefixe ne suffit pas : "goodbye" n'est pas "go", et le protocole veut
+ * qu'une commande inconnue soit ignoree. Et quand la commande est seule sur
+ * la ligne, on rend le terminateur lui-meme -- soit une chaine vide valide,
+ * la ou `line + 9` pointait UN OCTET AU-DELA et faisait lire les restes de
+ * la ligne precedente, fgets n'ecrivant que jusqu'au '\0'. */
+static char *cmd_args(char *line, const char *cmd) {
+  const size_t n = strlen(cmd);
+  if (strncmp(line, cmd, n) != 0) return NULL;
+  if (line[n] == '\0') return line + n;
+  if (line[n] != ' ') return NULL;
+  return line + n + 1;
 }
 
 /* Profondeur cherchee quand l'interface ne donne aucune limite : il faut
@@ -234,22 +249,23 @@ void uci_loop(void) {
 
   while (fgets(line, sizeof line, stdin)) {
     line[strcspn(line, "\r\n")] = '\0';
+    char *args;
 
     if (strcmp(line, "uci") == 0) {
       printf("id name %s\n", ENGINE_NAME);
       printf("id author %s\n", ENGINE_AUTHOR);
-      print_otions();
+      print_options();
       printf("uciok\n");
     } else if (strcmp(line, "isready") == 0) {
       printf("readyok\n");
     } else if (strcmp(line, "ucinewgame") == 0) {
       board_from_fen(&g_pos, FEN_START);
-    } else if (strncmp(line, "position", 8) == 0) {
-      cmd_position(line + 9);
-    } else if (strncmp(line, "go", 2) == 0) {
-      cmd_go(line + 3);
-    } else if (strncmp(line, "setoption", 9) == 0) {
-      cmd_setoption(line + 10);
+    } else if ((args = cmd_args(line, "position")) != NULL) {
+      cmd_position(args);
+    } else if ((args = cmd_args(line, "go")) != NULL) {
+      cmd_go(args);
+    } else if ((args = cmd_args(line, "setoption")) != NULL) {
+      cmd_setoption(args);
     } else if (strcmp(line, "stop") == 0) {
       search_stop();
     } else if (strcmp(line, "d") == 0) { /* extension de debug */
