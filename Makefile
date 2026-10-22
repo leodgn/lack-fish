@@ -11,7 +11,7 @@
 #   make clean     -> supprime build/
 
 CC      := gcc
-CSTD    := -std=c17
+CSTD    := -std=c17 -D_POSIX_C_SOURCE=200809L
 WARN    := -Wall -Wextra -Werror -Wshadow -Wstrict-prototypes
 # -Wconversion est instructif mais bruyant (`Square to = from + 8;` le declenche).
 # A activer si l'equipe le decide : make WARN="$(WARN) -Wconversion"

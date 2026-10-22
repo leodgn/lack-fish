@@ -4,16 +4,30 @@
 #include "eval.h"
 #include "movegen.h"
 #include "types.h"
+#include <stdint.h>
 #include <stdio.h>
+#include <time.h>
 
 /* Profondeur fixe quand l'interface n'en impose pas. Une partie se joue a la
  * pendule : l'interface envoie wtime/btime et PAS de depth, donc
  * limits->depth vaut 0, ce qui signifie "illimite" (voir search.h). Faute de
  * gestion du temps, on se fixe une profondeur en dur plutot que de chercher
  * a l'infini. A remplacer par l'approfondissement iteratif + movetime_ms. */
-#define SEARCH_FIXED_DEPTH 4
+#define MAX_PV 64
 
 static volatile bool stop_requested = false;
+
+typedef struct {
+  uint64_t deadline;
+  uint64_t nodes;
+  bool aborted;
+} SearchCtx;
+
+static uint64_t now_ms(void) {
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  return (uint64_t)ts.tv_sec * 1000u + (uint64_t)ts.tv_nsec / 1000000u;
+}
 
 void search_init(void) {
   stop_requested = false;
@@ -22,7 +36,12 @@ void search_stop(void) {
   stop_requested = true;
 }
 
-static int nega_max(const Position *pos, int depth, int alpha, int beta, Move *best_move) {
+static int nega_max(const Position *pos, int depth, int alpha, int beta, Move *best_move,
+                    SearchCtx *s) {
+  s->nodes++;
+  if ((s->nodes & 2047) == 0 && now_ms() >= s->deadline) s->aborted = true;
+  if (stop_requested || s->aborted) return 0;
+
   if (depth == 0) return eval_position(pos);
   int max = -EVAL_INFINITE;
   MoveList l;
@@ -37,7 +56,7 @@ static int nega_max(const Position *pos, int depth, int alpha, int beta, Move *b
     if (!board_do_move(pos, cur_move, &next)) continue;
     has_legal = true;
 
-    int score = -nega_max(&next, depth - 1, -beta, -alpha, NULL);
+    int score = -nega_max(&next, depth - 1, -beta, -alpha, NULL, s);
     if (score > max) {
       max = score;
       if (score > alpha) alpha = score;
@@ -55,19 +74,22 @@ static int nega_max(const Position *pos, int depth, int alpha, int beta, Move *b
 }
 
 SearchResult search_run(const Position *pos, const SearchLimits *limits) {
-  SearchResult r = {MOVE_NONE, 0, 0, 0, 0};
+  SearchResult r = {MOVE_NONE, -EVAL_INFINITE, 0, 0, 0};
+  SearchCtx ctx  = {(limits->movetime_ms > 0) ? now_ms() + limits->movetime_ms : UINT64_MAX, 0,
+                    false};
 
-  /* TODO(@dev-C2) phase 2 : alpha-beta, approfondissement iteratif et respect
-   * de limits->movetime_ms. Pour l'instant : negamax a profondeur fixe. */
-  const int depth = (limits->depth > 0) ? limits->depth : SEARCH_FIXED_DEPTH;
+  const int max_depth = (limits->depth > 0) ? limits->depth : MAX_PV;
 
-  /* MOVE_NONE et pas 1 : si negaMax ne trouve aucun coup, uci_loop sait
-   * traduire MOVE_NONE en "bestmove 0000", alors que 1 est un coup bidon. */
-  Move best_move = MOVE_NONE;
-  int score      = nega_max(pos, depth, -EVAL_INFINITE, EVAL_INFINITE, &best_move);
+  for (int d = 1; d <= max_depth; d++) {
+    Move iter_move = MOVE_NONE;
+    int score      = nega_max(pos, d, -EVAL_INFINITE, EVAL_INFINITE, &iter_move, &ctx);
 
-  r.best_move = best_move;
-  r.score     = score;
-  r.depth     = depth;
+    if (ctx.aborted || stop_requested) break;
+
+    r.best_move = iter_move;
+    r.score     = score;
+    r.depth     = d;
+    r.nodes     = ctx.nodes;
+  }
   return r;
 }
