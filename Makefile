@@ -7,6 +7,7 @@
 #                     make perft ARGS=--heavy  pour les profondeurs lourdes
 #   make run       -> lance le moteur en interactif
 #   make fmt       -> clang-format sur tout le code
+#   make release   -> copie le binaire sous build/lack-fish-<version>
 #   make clean     -> supprime build/
 
 CC      := gcc
@@ -21,6 +22,19 @@ DEPFLAGS := -MMD -MP
 
 RELEASE_FLAGS := -O3 -DNDEBUG
 DEBUG_FLAGS   := -O0 -g3 -fsanitize=address,undefined -fno-omit-frame-pointer
+
+# Version lue dans git et compilee dans le binaire, pour que chaque binaire
+# sache se nommer : sans ca, deux versions annoncent le meme `id name` et un
+# PGN d'il y a trois semaines devient inexploitable.
+#
+# --dirty est le garde-fou qui compte. Un binaire compile avec des modifs non
+# committees s'annonce "v0.1-3-gabc1234-dirty" : impossible de prendre une
+# mesure de force pour un resultat reproductible. (--dirty ne voit que les
+# fichiers SUIVIS.)
+# --always evite une chaine vide tant qu'aucun tag n'existe, et le repli
+# `unknown` couvre la compilation hors d'un depot git (archive, tarball).
+VERSION  := $(shell git describe --tags --always --dirty 2>/dev/null || echo unknown)
+VERFLAGS := -DLF_VERSION='"$(VERSION)"'
 
 BUILD   := build
 BIN     := $(BUILD)/lack-fish
@@ -43,7 +57,7 @@ OBJ_TEST := $(patsubst %.c,$(BUILD)/debug/%.o,$(SRC)) \
 OBJ_PERFT := $(patsubst %.c,$(BUILD)/release/%.o,$(SRC)) \
              $(patsubst %.c,$(BUILD)/release/%.o,$(PERFT_SRC))
 
-.PHONY: all debug test perft run fmt fmt-check clean help
+.PHONY: all debug test perft run release fmt fmt-check clean help
 .DEFAULT_GOAL := all
 
 all: $(BIN)
@@ -67,11 +81,11 @@ $(BIN_PERFT): $(OBJ_PERFT)
 
 $(BUILD)/release/%.o: %.c
 	@mkdir -p $(dir $@)
-	$(CC) $(CSTD) $(WARN) $(INC) -Itests $(DEPFLAGS) $(RELEASE_FLAGS) -c $< -o $@
+	$(CC) $(CSTD) $(WARN) $(INC) -Itests $(DEPFLAGS) $(VERFLAGS) $(RELEASE_FLAGS) -c $< -o $@
 
 $(BUILD)/debug/%.o: %.c
 	@mkdir -p $(dir $@)
-	$(CC) $(CSTD) $(WARN) $(INC) -Itests $(DEPFLAGS) $(DEBUG_FLAGS) -c $< -o $@
+	$(CC) $(CSTD) $(WARN) $(INC) -Itests $(DEPFLAGS) $(VERFLAGS) $(DEBUG_FLAGS) -c $< -o $@
 
 test: $(BIN_TEST)
 	./$(BIN_TEST)
@@ -81,6 +95,12 @@ perft: $(BIN_PERFT)
 
 run: $(BIN)
 	./$(BIN)
+
+# Archive le binaire sous son nom de version, pour pouvoir opposer deux
+# versions dans cutechess-cli sans recompiler a chaque fois.
+release: $(BIN)
+	cp $(BIN) $(BUILD)/lack-fish-$(VERSION)
+	@echo "-> $(BUILD)/lack-fish-$(VERSION)"
 
 fmt:
 	clang-format -i $(wildcard src/*.c include/*.h tests/*.c tests/*.h)
