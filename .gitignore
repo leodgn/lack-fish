@@ -5,3 +5,4 @@ compile_commands.json
 *.d
 lack-fish
 perft.log
+releases/
