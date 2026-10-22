@@ -121,9 +121,22 @@ perft: $(BIN_PERFT)
 run: $(BIN)
 	./$(BIN)
 
-# Archive le binaire sous son nom de version, pour pouvoir opposer deux
-# versions dans cutechess-cli sans recompiler a chaque fois.
+# Fige le binaire sous son nom de version, pour pouvoir opposer deux versions
+# dans cutechess-cli sans recompiler a chaque fois.
+#
+# Ce n'est PAS la cible pour tester un candidat : le candidat, c'est
+# build/lack-fish, que l'entree cutechess `lack-fish` suit a chaque make.
+# `make release` ne sert qu'a figer une version publiable, d'ou le refus de
+# tourner sur un arbre sale : un binaire compile avec des modifs non
+# committees n'est pas reproductible, donc pas publiable. (Un arbre propre
+# mais pas sur un tag passe : figer une reference en cours de route est
+# legitime, et le nom le dira -- lack-fish-v0.1-3-gabc1234.)
 release: $(BIN)
+	@case '$(VERSION)' in *-dirty|unknown) \
+	  echo "make release: version '$(VERSION)' -- arbre sale ou hors depot git."; \
+	  echo "  committe ou stash avant de figer une version."; \
+	  echo "  pour tester un candidat, c'est build/lack-fish qu'on utilise."; \
+	  exit 1;; esac
 	@mkdir -p $(RELEASES)
 	cp $(BIN) $(RELEASES)/lack-fish-$(VERSION)
 	@echo "-> $(RELEASES)/lack-fish-$(VERSION)"

@@ -78,11 +78,47 @@ déterministe et n'a pas de livre. Sans positions de départ variées, les deux
 moteurs rejouent la même partie à chaque ronde, et le score vaut 0 % ou 100 %
 sans rien dire de la force.
 
-Pour que cutechess connaisse une version, ajoute-la une fois dans
-*Tools → Settings → Engines* (protocole UCI, chemin vers `releases/`). Elle est
-alors utilisable en ligne de commande avec `-engine conf=<nom>`. Fais pointer
-l'entrée sur un binaire de `releases/`, jamais sur `build/lack-fish` : celui-là
-change de sens à chaque `make`.
+## Les deux emplacements cutechess
+
+Les deux sortes d'entrées cutechess ne jouent pas le même rôle, et c'est voulu :
+
+| Entrée | Binaire | Rôle |
+|---|---|---|
+| `lack-fish` | `build/lack-fish` | le **candidat** : ce qui sort du dernier `make`, donc ce qu'on teste maintenant |
+| `lack-fish-vX.Y` | `releases/lack-fish-vX.Y` | la **référence** : une version figée, contre laquelle on mesure |
+
+L'entrée `lack-fish` change donc de sens à chaque `make`, et c'est exactement ce
+qu'on veut : on code, on `make`, on relance le match sans rien reconfigurer.
+
+Ce qui rend ce point mouvant sûr, c'est que le binaire sait se nommer. Son
+`id name` porte la sortie de `git describe`, donc le PGN enregistre quel code a
+joué : `v0.1-3-gabc1234-dirty` dit à la fois « trois commits après v0.1 » et
+« avec des modifications non committées ». Sans cette chaîne, deux binaires
+différents s'annonceraient pareil et un PGN d'il y a trois semaines deviendrait
+inexploitable.
+
+Les entrées de `releases/`, elles, ne bougent jamais : on les ajoute une fois
+(*Tools → Settings → Engines*, protocole UCI, chemin absolu vers `releases/`) et
+elles restent la référence. Elles sont ensuite utilisables en ligne de commande
+avec `-engine conf=<nom>`.
+
+Le match de tous les jours ressemble donc à ça : candidat contre dernière
+version sortie.
+
+```bash
+make
+cutechess-cli \
+  -engine conf=lack-fish \
+  -engine conf=lack-fish-v0.1 \
+  -each tc=10+0.1 \
+  -openings file=books/8moves_v3.pgn format=pgn order=random \
+  -games 2 -repeat 2 -rounds 100 \
+  -concurrency 8 -ratinginterval 20 \
+  -pgnout releases/candidat-vs-v0.1.pgn
+```
+
+`make release` ne sert pas à ça : il ne sert qu'à figer une version, et il
+refuse de tourner si l'arbre est sale (voir plus bas).
 
 ## Pourquoi `releases/` est dans `.gitignore`
 
@@ -101,6 +137,10 @@ n'efface pas des binaires dont tout l'intérêt est de survivre des mois.
 binaire, qui sait ainsi se nommer dans `id name`. Compilé avec des modifications
 non committées, il s'annonce `v0.1-dirty` : la mesure n'est pas reproductible,
 et le PGN le dit.
+
+C'est pour ça que `make release` **refuse** de tourner quand la version contient
+`-dirty` : ce binaire-là n'est pas reproductible, donc pas publiable. Tester un
+candidat ne passe pas par `make release`, mais par `build/lack-fish`.
 
 Ce garde-fou a une limite à connaître : `--dirty` ne voit que les fichiers
 **suivis par git**. Un fichier jamais ajouté ne salit pas l'arbre.
