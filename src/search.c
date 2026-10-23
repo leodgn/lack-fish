@@ -98,9 +98,10 @@ static int nega_max(const Position *pos, int depth, int alpha, int beta, int ply
   }
 
   /* Aucun coup legal : mat ou pat. Rendre max (-EVAL_INFINITE) serait faux,
-   * ce n'est pas un score mais une borne. Pas de distance de mat ici : un mat
-   * proche et un mat lointain se valent, ce qui suffit pour l'instant. */
-  if (!has_legal) return board_in_check(pos, pos->side_to_move) ? -EVAL_MATE : 0;
+   * ce n'est pas un score mais une borne. Le mat est note -EVAL_MATE + ply :
+   * plus il est loin de la racine, moins il est grave, donc le moteur donne
+   * le mat le plus court et retarde celui qu'il subit. */
+  if (!has_legal) return board_in_check(pos, pos->side_to_move) ? -EVAL_MATE + ply : 0;
 
   const TTFlag flag = (max > alpha_orig) ? TT_EXACT : TT_UPPER;
   tt_store(pos->key, local_best, max, depth, flag);
@@ -136,9 +137,14 @@ SearchResult search_run(const Position *pos, const SearchLimits *limits) {
     if (ctx.aborted || stop_requested) break;
 
     if (limits->on_iteration != NULL) {
+      int mate_in = 0;
+      if (score > EVAL_MATE - MAX_PV)
+        mate_in = (EVAL_MATE - score + 1) / 2;
+      else if (score < -EVAL_MATE + MAX_PV)
+        mate_in = -(EVAL_MATE + score + 1) / 2;
       const SearchInfo info = {.depth   = d,
                                .score   = score,
-                               .mate_in = 0,
+                               .mate_in = mate_in,
                                .nodes   = ctx.nodes,
                                .time_ms = now_ms() - ctx.start,
                                .pv      = NULL,
