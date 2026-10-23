@@ -12,7 +12,7 @@
 #define DOT_RADIUS (BLOCK_SIZE / 6.0f)
 #define RING_OUTER (BLOCK_SIZE * 0.50f)
 #define RING_INNER (BLOCK_SIZE * 0.42f)
-#define DEPTH 3
+#define THINK_MS 1000 /* temps de reflexion du moteur par coup */
 
 static const Color LIGHT            = {240, 217, 181, 255};
 static const Color DARK             = {181, 136, 99, 255};
@@ -167,7 +167,7 @@ int main(void) {
   while (!WindowShouldClose()) {
 
     if (engine_pending) {
-      bridge_engine_move(DEPTH);
+      bridge_engine_move(THINK_MS);
       engine_pending = false;
     }
     state = bridge_game_state();
@@ -221,7 +221,11 @@ int main(void) {
     draw_promotion(promo_pending, promo_tf, promo_tr, textures);
 
     if (state != GAME_ON) {
-      const char *msg = (state == GAME_CHECKMATE) ? "Checkmate" : "Pat";
+      const char *msg = "Nulle";
+      if (state == GAME_CHECKMATE) msg = "Checkmate";
+      if (state == GAME_STALEMATE) msg = "Pat";
+      if (state == GAME_REPETITION) msg = "Nulle par repetition";
+      if (state == GAME_FIFTY) msg = "Nulle (50 coups)";
       DrawRectangle(0, SCREEN_WIDTH / 2 - 40, SCREEN_WIDTH, 80,
                     (Color){0, 0, 0, 160}); /* bandeau sombre */
       int w = MeasureText(msg, 40);
@@ -231,6 +235,7 @@ int main(void) {
     EndDrawing();
   }
   unload_pieces(textures);
+  bridge_shutdown();
   CloseWindow();
   return 0;
 }

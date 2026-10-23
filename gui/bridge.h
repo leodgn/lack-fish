@@ -19,14 +19,26 @@ bool bridge_white_to_move(void);
 int bridge_targets(int from_file, int from_rank, bool targets[8][8]);
 
 /* Joue le coup (from -> to) s'il est legal. Renvoie false sinon.
- * Promotion : dame par defaut, pour l'instant. */
+ * promo : piece choisie en cas de promotion ('q', 'r', 'b' ou 'n'),
+ * ignore pour un coup normal. */
 bool bridge_play(int from_file, int from_rank, int to_file, int to_rank,char promo);
 
-/* Fait jouer le moteur a la profondeur donnee. false s'il n'a aucun coup. */
-bool bridge_engine_move(int depth);
+/* Libere ce que bridge_init a alloue (table de transposition). A appeler
+ * avant de quitter. */
+void bridge_shutdown(void);
+
+/* Fait jouer le moteur pendant movetime_ms millisecondes. false s'il n'a
+ * aucun coup (mat ou pat). */
+bool bridge_engine_move(int movetime_ms);
 
 /* Etat de la partie, pour savoir si elle est finie. */
-typedef enum { GAME_ON, GAME_CHECKMATE, GAME_STALEMATE } GameState;
+typedef enum {
+  GAME_ON,
+  GAME_CHECKMATE,
+  GAME_STALEMATE,
+  GAME_REPETITION, /* meme position 3 fois */
+  GAME_FIFTY       /* 50 coups sans prise ni coup de pion */
+} GameState;
 GameState bridge_game_state(void);
 
 /* Dernier coup joue (par le joueur ou par le moteur). Renvoie false en debut
