@@ -267,6 +267,7 @@ void uci_loop(void) {
       printf("readyok\n");
     } else if (strcmp(line, "ucinewgame") == 0) {
       board_from_fen(&g_pos, FEN_START);
+      tt_clear();
     } else if ((args = cmd_args(line, "position")) != NULL) {
       cmd_position(args);
     } else if ((args = cmd_args(line, "go")) != NULL) {
@@ -281,4 +282,5 @@ void uci_loop(void) {
       break;
     }
   }
+  tt_free();
 }

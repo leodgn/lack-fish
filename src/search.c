@@ -3,18 +3,28 @@
 #include "board.h"
 #include "eval.h"
 #include "movegen.h"
+#include "tt.h"
 #include "types.h"
-#include <math.h>
+#include <stdint.h>
 #include <stdio.h>
+#include <time.h>
 
-/* Profondeur fixe quand l'interface n'en impose pas. Une partie se joue a la
- * pendule : l'interface envoie wtime/btime et PAS de depth, donc
- * limits->depth vaut 0, ce qui signifie "illimite" (voir search.h). Faute de
- * gestion du temps, on se fixe une profondeur en dur plutot que de chercher
- * a l'infini. A remplacer par l'approfondissement iteratif + movetime_ms. */
-#define SEARCH_FIXED_DEPTH 4
+#define MAX_PV 64
 
 static volatile bool stop_requested = false;
+
+typedef struct {
+  uint64_t start;
+  uint64_t deadline;
+  uint64_t nodes;
+  bool aborted;
+} SearchCtx;
+
+static uint64_t now_ms(void) {
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  return (uint64_t)ts.tv_sec * 1000u + (uint64_t)ts.tv_nsec / 1000000u;
+}
 
 void search_init(void) {
   stop_requested = false;
@@ -23,21 +33,53 @@ void search_stop(void) {
   stop_requested = true;
 }
 
-static int negaMax(const Position *pos, int depth, Move *best_move) {
+static int nega_max(const Position *pos, int depth, int alpha, int beta, Move *best_move,
+                    SearchCtx *s) {
+  s->nodes++;
+  if ((s->nodes & 2047) == 0 && now_ms() >= s->deadline) s->aborted = true;
+  if (stop_requested || s->aborted) return 0;
+
   if (depth == 0) return eval_position(pos);
   int max = -EVAL_INFINITE;
   MoveList l;
+
   movegen_pseudo_legal(pos, &l);
   bool has_legal = false;
+
+  Move tt_move = MOVE_NONE;
+  TTEntry e;
+  if (tt_probe(pos->key, &e)) tt_move = e.best_move;
+
+  if (tt_move != MOVE_NONE) {
+    for (int i = 0; i < l.count; i++) {
+      if (l.moves[i] != tt_move) continue;
+      Move t     = l.moves[0];
+      l.moves[0] = tt_move;
+      l.moves[i] = t;
+      break;
+    }
+  }
+
+  const int alpha_orig = alpha;
+  Move local_best      = MOVE_NONE;
+
   for (int i = 0; i < l.count; i++) {
     Move cur_move = l.moves[i];
     Position next;
+
     if (!board_do_move(pos, cur_move, &next)) continue;
     has_legal = true;
-    int score = -negaMax(&next, depth - 1, NULL);
+
+    int score = -nega_max(&next, depth - 1, -beta, -alpha, NULL, s);
     if (score > max) {
-      max = score;
+      max        = score;
+      local_best = l.moves[i];
+      if (score > alpha) alpha = score;
       if (best_move != NULL) *best_move = l.moves[i];
+    }
+    if (score >= beta) {
+      tt_store(pos->key, local_best, max, depth, TT_LOWER);
+      return max;
     }
   }
 
@@ -46,23 +88,40 @@ static int negaMax(const Position *pos, int depth, Move *best_move) {
    * proche et un mat lointain se valent, ce qui suffit pour l'instant. */
   if (!has_legal) return board_in_check(pos, pos->side_to_move) ? -EVAL_MATE : 0;
 
+  const TTFlag flag = (max > alpha_orig) ? TT_EXACT : TT_UPPER;
+  tt_store(pos->key, local_best, max, depth, flag);
   return max;
 }
 
 SearchResult search_run(const Position *pos, const SearchLimits *limits) {
-  SearchResult r = {MOVE_NONE, 0, 0, 0, 0};
+  SearchResult r = {MOVE_NONE, -EVAL_INFINITE, 0, 0, 0};
+  SearchCtx ctx  = {now_ms(),
+                    (limits->movetime_ms > 0) ? now_ms() + limits->movetime_ms : UINT64_MAX, 0,
+                    false};
 
-  /* TODO(@dev-C2) phase 2 : alpha-beta, approfondissement iteratif et respect
-   * de limits->movetime_ms. Pour l'instant : negamax a profondeur fixe. */
-  const int depth = (limits->depth > 0) ? limits->depth : SEARCH_FIXED_DEPTH;
+  const int max_depth = (limits->depth > 0) ? limits->depth : MAX_PV;
 
-  /* MOVE_NONE et pas 1 : si negaMax ne trouve aucun coup, uci_loop sait
-   * traduire MOVE_NONE en "bestmove 0000", alors que 1 est un coup bidon. */
-  Move best_move = MOVE_NONE;
-  int score      = negaMax(pos, depth, &best_move);
+  for (int d = 1; d <= max_depth; d++) {
+    Move iter_move = MOVE_NONE;
+    int score      = nega_max(pos, d, -EVAL_INFINITE, EVAL_INFINITE, &iter_move, &ctx);
 
-  r.best_move = best_move;
-  r.score     = score;
-  r.depth     = depth;
+    if (ctx.aborted || stop_requested) break;
+
+    if (limits->on_iteration != NULL) {
+      const SearchInfo info = {.depth   = d,
+                               .score   = score,
+                               .mate_in = 0,
+                               .nodes   = ctx.nodes,
+                               .time_ms = now_ms() - ctx.start,
+                               .pv      = NULL,
+                               .pv_len  = 0};
+      limits->on_iteration(&info);
+    }
+
+    r.best_move = iter_move;
+    r.score     = score;
+    r.depth     = d;
+    r.nodes     = ctx.nodes;
+  }
   return r;
 }
