@@ -28,6 +28,8 @@
 #define UCI_FALLBACK_DEPTH 4
 
 static Position g_pos;
+static uint64_t g_keys[MAX_GAME_PLY];
+static int g_keys_len;
 
 /* Retrouve le coup legal correspondant a une chaine UCI. MOVE_NONE si aucun. */
 static Move move_from_uci(const Position *pos, const char *str) {
@@ -175,6 +177,7 @@ static void uci_info(const SearchInfo *info) {
 
 static void cmd_position(char *args) {
   /* position [startpos | fen <6 champs>] [moves <m1> <m2> ...] */
+  g_keys_len  = 0;
   char *moves = strstr(args, "moves");
   if (moves) {
     *moves = '\0';
@@ -183,6 +186,7 @@ static void cmd_position(char *args) {
 
   if (strncmp(args, "startpos", 8) == 0) {
     board_from_fen(&g_pos, FEN_START);
+    g_keys[g_keys_len++] = g_pos.key;
   } else if (strncmp(args, "fen", 3) == 0) {
     board_from_fen(&g_pos, args + 4);
   }
@@ -197,6 +201,7 @@ static void cmd_position(char *args) {
       Position next;
       if (!board_do_move(&g_pos, m, &next)) break;
       g_pos = next;
+      if (g_keys_len < MAX_GAME_PLY) g_keys[g_keys_len++] = g_pos.key;
     }
   }
 }
@@ -213,6 +218,8 @@ static void cmd_go(char *args) {
 
   SearchLimits limits;
   uci_parse_go(args, g_pos.side_to_move, &limits);
+  limits.history      = g_keys;
+  limits.history_len  = g_keys_len;
   limits.on_iteration = uci_info;
 
   const SearchResult r = search_run(&g_pos, &limits);

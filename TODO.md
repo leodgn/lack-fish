@@ -145,7 +145,7 @@ Dès que la phase 1 est mergée, ces trois chantiers sont indépendants.
 - [ ] Table de transposition branchée dans la recherche — `@dev-C2`
 - [ ] Élagages : null move, late move reduction, futility — `@dev-C2`
 - [ ] Zobrist incrémental dans `board_do_move` (au lieu du recalcul) — `@dev-C1`
-- [ ] Détection de répétition via historique de clés — `@toi`
+- [x] Détection de répétition via historique de clés — `@toi`
 - [ ] Mesure de force : matchs contre une version antérieure avec
       `cutechess-cli`, Elo et intervalle de confiance — `@echecs`
 - [ ] **🎯 Jalon : bat un humain à 1400.**
