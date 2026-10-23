@@ -199,7 +199,6 @@ int main(void) {
             engine_pending = true;
           }
           sel_file       = -1;
-          engine_pending = true;
         } else if (is_mine(f, r) &&
                    bridge_targets(f, r, targets) >
                        0) { // clique sur une de nos pieces qui peut bouger -> on selectionne
