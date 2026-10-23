@@ -49,8 +49,16 @@ int bridge_targets(int from_file, int from_rank, bool targets[8][8]){
     }
     return n;
 }
+static PieceType promo_type(char c) {
+  switch (c) {
+  case 'r': return ROOK;
+  case 'b': return BISHOP;
+  case 'n': return KNIGHT;
+  default:  return QUEEN;     
+  }
+}
 
-bool bridge_play(int from_file, int from_rank, int to_file, int to_rank){
+bool bridge_play(int from_file, int from_rank, int to_file, int to_rank, char promo){
     MoveList list;
     movegen_legal(&g_pos, &list);
     const Square from = square_make(from_file, from_rank);
@@ -59,7 +67,7 @@ bool bridge_play(int from_file, int from_rank, int to_file, int to_rank){
     for (int i = 0; i < list.count; i++){
         Move m = list.moves[i];
         if (move_from(m) != from || move_to(m)!= to) continue;
-        if (move_is_promotion(m) && move_promo_type(m) != QUEEN) continue; //par defaut dame à modif plus tard
+        if (move_is_promotion(m) && move_promo_type(m) != promo_type(promo)) continue; //par defaut dame à modif plus tard
         Position next;
         board_do_move(&g_pos, m, &next);
         g_pos = next;
@@ -108,4 +116,16 @@ bool bridge_king_in_check(int *file, int *rank) {
   *file = square_file(k);
   *rank = square_rank(k);
   return true;
+}
+bool bridge_is_promotion(int from_file, int from_rank, int to_file, int to_rank) {
+  MoveList list;
+  movegen_legal(&g_pos, &list);
+  const Square from = square_make(from_file, from_rank);
+  const Square to   = square_make(to_file, to_rank);
+
+  for (int i = 0; i < list.count; i++) {
+    Move m = list.moves[i];
+    if (move_from(m) == from && move_to(m) == to) return move_is_promotion(m);
+  }
+  return false;
 }

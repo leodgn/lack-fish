@@ -20,7 +20,7 @@ int bridge_targets(int from_file, int from_rank, bool targets[8][8]);
 
 /* Joue le coup (from -> to) s'il est legal. Renvoie false sinon.
  * Promotion : dame par defaut, pour l'instant. */
-bool bridge_play(int from_file, int from_rank, int to_file, int to_rank);
+bool bridge_play(int from_file, int from_rank, int to_file, int to_rank,char promo);
 
 /* Fait jouer le moteur a la profondeur donnee. false s'il n'a aucun coup. */
 bool bridge_engine_move(int depth);

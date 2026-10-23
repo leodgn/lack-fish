@@ -14,11 +14,13 @@
 #define RING_INNER (BLOCK_SIZE * 0.42f)
 #define DEPTH 3
 
-static const Color LIGHT        = {240, 217, 181, 255};
-static const Color DARK         = {181, 136, 99, 255};
-static const Color TARGET_COLOR = {0, 0, 0, 60};
-static const Color SELECT_COLOR = {255, 255, 0, 100};
-static const Color LAST_COLOR   = {240, 150, 60, 110};
+static const Color LIGHT            = {240, 217, 181, 255};
+static const Color DARK             = {181, 136, 99, 255};
+static const Color TARGET_COLOR     = {0, 0, 0, 60};
+static const Color SELECT_COLOR     = {255, 255, 0, 100};
+static const Color LAST_COLOR       = {240, 150, 60, 110};
+static const Color CHECK_COLOR      = {255, 0, 0, 200};
+static const Color CHECK_COLOR_EDGE = {255, 0, 0, 0};
 
 static Vector2 square_to_screen(int file, int rank, bool flipped) {
   int col = flipped ? 7 - file : file;
@@ -127,9 +129,25 @@ static void draw_last_move(void) {
 static void draw_check(void) {
   int f, r;
   if (!bridge_king_in_check(&f, &r)) return;
-  Vector2 p = square_to_screen(f, r, false);
-  DrawCircleGradient((int)(p.x + BLOCK_SIZE / 2.0f), (int)(p.y + BLOCK_SIZE / 2.0f),
-                     BLOCK_SIZE * 0.6f, (Color){255, 0, 0, 200}, (Color){255, 0, 0, 0});
+  Vector2 p      = square_to_screen(f, r, false);
+  Vector2 center = {p.x + BLOCK_SIZE / 2.0f, p.y + BLOCK_SIZE / 2.0f};
+  DrawCircleGradient(center, BLOCK_SIZE * 0.6f, CHECK_COLOR, CHECK_COLOR_EDGE);
+}
+static void draw_promotion(bool pending, int file, int rank, const Texture2D textures[12]) {
+  if (!pending) return;
+  bool white         = (rank == 7);
+  const char *pieces = white ? "QRBN" : "qrbn";
+
+  for (int i = 0; i < 4; i++) {
+    int r     = white ? rank - i : rank + i;
+    Vector2 p = square_to_screen(file, r, false);
+    DrawRectangle((int)p.x, (int)p.y, BLOCK_SIZE, BLOCK_SIZE, (Color){250, 250, 250, 255});
+
+    int t         = (int)(strchr(PIECE_CHARS, pieces[i]) - PIECE_CHARS);
+    Rectangle src = {0, 0, (float)textures[t].width, (float)textures[t].height};
+    Rectangle dst = {p.x, p.y, BLOCK_SIZE, BLOCK_SIZE};
+    DrawTexturePro(textures[t], src, dst, (Vector2){0, 0}, 0.0f, WHITE);
+  }
 }
 
 int main(void) {
@@ -143,6 +161,8 @@ int main(void) {
   bool targets[8][8]  = {{false}};
   bool engine_pending = false;
   GameState state     = GAME_ON;
+  bool promo_pending  = false;
+  int promo_ff, promo_fr, promo_tf, promo_tr;
 
   while (!WindowShouldClose()) {
 
@@ -155,9 +175,29 @@ int main(void) {
     if (state == GAME_ON && !engine_pending && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
       int f, r;
       if (screen_to_square(GetMousePosition(), false, &f, &r)) {
-        if (sel_file >= 0 && targets[f][r]) { // piece est selectionnee et on clique sur une de
-                                              // ses target -> on joue
-          bridge_play(sel_file, sel_rank, f, r);
+        if (promo_pending) {
+          /* On attend le choix d'une pièce : quelle case de la colonne a été cliquée ? */
+          bool white = (promo_tr == 7);
+          int i      = white ? promo_tr - r : r - promo_tr; /* 0 = dame ... 3 = cavalier */
+
+          if (f == promo_tf && i >= 0 && i < 4) {
+            bridge_play(promo_ff, promo_fr, promo_tf, promo_tr, "qrbn"[i]);
+            engine_pending = true;
+          }
+          promo_pending = false;
+        } else if (sel_file >= 0 &&
+                   targets[f][r]) { // piece est selectionnee et on clique sur une
+                                    // de ses target -> on joue
+          if (bridge_is_promotion(sel_file, sel_rank, f, r)) {
+            promo_pending = true;
+            promo_ff      = sel_file;
+            promo_fr      = sel_rank;
+            promo_tf      = f;
+            promo_tr      = r;
+          } else {
+            bridge_play(sel_file, sel_rank, f, r,'q');
+            engine_pending = true;
+          }
           sel_file       = -1;
           engine_pending = true;
         } else if (is_mine(f, r) &&
@@ -178,13 +218,14 @@ int main(void) {
     draw_highlights(sel_file, sel_rank);
     draw_pieces(textures);
     draw_targets(sel_file, targets);
+    draw_promotion(promo_pending, promo_tf, promo_tr, textures);
 
     if (state != GAME_ON) {
       const char *msg = (state == GAME_CHECKMATE) ? "Checkmate" : "Pat";
       DrawRectangle(0, SCREEN_WIDTH / 2 - 40, SCREEN_WIDTH, 80,
                     (Color){0, 0, 0, 160}); /* bandeau sombre */
       int w = MeasureText(msg, 40);
-      DrawText(msg, (SCREEN_WIDTH - w) / 2, SCREEN_WIDTH/ 2 - 20, 40, WHITE);
+      DrawText(msg, (SCREEN_WIDTH - w) / 2, SCREEN_WIDTH / 2 - 20, 40, WHITE);
     }
 
     EndDrawing();
