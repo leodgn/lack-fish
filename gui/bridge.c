@@ -4,8 +4,10 @@
 #include "search.h"
 #include "zobrist.h"
 #include "movegen.h"
+#include "attacks.h"
 
 static Position g_pos;   /* la partie en cours : seul bridge.c la voit */
+static Move g_last = MOVE_NONE; /* dernier coup joué */
 
 void bridge_init(void) {
   zobrist_init();
@@ -61,6 +63,7 @@ bool bridge_play(int from_file, int from_rank, int to_file, int to_rank){
         Position next;
         board_do_move(&g_pos, m, &next);
         g_pos = next;
+        g_last = m;
         return true;
     }   
     return false;
@@ -73,6 +76,7 @@ bool bridge_engine_move(int depth) {
   Position next;
   board_do_move(&g_pos, r.best_move, &next);
   g_pos = next;
+  g_last = r.best_move;
   return true;
 }
 
@@ -80,8 +84,28 @@ GameState bridge_game_state(void) {
   MoveList list;
   movegen_legal(&g_pos, &list);
   if (list.count > 0) return GAME_ON;
-    if(board_in_check(&g_pos,g_pos.side_to_move)){
-        return GAME_CHECKMATE;
- }
- return GAME_STALEMATE;
+  if (board_in_check(&g_pos, g_pos.side_to_move)) {
+    return GAME_CHECKMATE;
+  }
+  return GAME_STALEMATE;
+}
+
+bool bridge_last_move(int *from_file, int *from_rank, int *to_file, int *to_rank) {
+  if (g_last == MOVE_NONE) return false;
+  Square from =  move_from(g_last);
+  Square to = move_to(g_last);
+  *from_file = square_file(from);
+  *from_rank = square_rank(from);
+  *to_file = square_file(to);
+  *to_rank = square_rank(to);
+  return true;
+}
+
+bool bridge_king_in_check(int *file, int *rank) {
+  Color us = g_pos.side_to_move;
+  if (!board_in_check(&g_pos, us)) return false;
+  Square k = attacks_king_square(&g_pos, us);
+  *file = square_file(k);
+  *rank = square_rank(k);
+  return true;
 }

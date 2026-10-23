@@ -18,6 +18,7 @@ static const Color LIGHT        = {240, 217, 181, 255};
 static const Color DARK         = {181, 136, 99, 255};
 static const Color TARGET_COLOR = {0, 0, 0, 60};
 static const Color SELECT_COLOR = {255, 255, 0, 100};
+static const Color LAST_COLOR   = {240, 150, 60, 110};
 
 static Vector2 square_to_screen(int file, int rank, bool flipped) {
   int col = flipped ? 7 - file : file;
@@ -114,6 +115,23 @@ static void draw_targets(int sel_file, const bool targets[8][8]) {
   }
 }
 
+static void draw_last_move(void) {
+  int ff, fr, tf, tr;
+  if (!bridge_last_move(&ff, &fr, &tf, &tr)) return;
+  Vector2 a = square_to_screen(ff, fr, false);
+  Vector2 b = square_to_screen(tf, tr, false);
+  DrawRectangle((int)a.x, (int)a.y, BLOCK_SIZE, BLOCK_SIZE, LAST_COLOR);
+  DrawRectangle((int)b.x, (int)b.y, BLOCK_SIZE, BLOCK_SIZE, LAST_COLOR);
+}
+
+static void draw_check(void) {
+  int f, r;
+  if (!bridge_king_in_check(&f, &r)) return;
+  Vector2 p = square_to_screen(f, r, false);
+  DrawCircleGradient((int)(p.x + BLOCK_SIZE / 2.0f), (int)(p.y + BLOCK_SIZE / 2.0f),
+                     BLOCK_SIZE * 0.6f, (Color){255, 0, 0, 200}, (Color){255, 0, 0, 0});
+}
+
 int main(void) {
   InitWindow(SCREEN_WIDTH, SCREEN_HEIGHT, "lack-fish");
   Texture2D textures[12];
@@ -155,6 +173,8 @@ int main(void) {
     BeginDrawing();
     ClearBackground(RAYWHITE);
     draw_board();
+    draw_last_move();
+    draw_check();
     draw_highlights(sel_file, sel_rank);
     draw_pieces(textures);
     draw_targets(sel_file, targets);

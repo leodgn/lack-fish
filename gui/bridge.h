@@ -29,5 +29,19 @@ bool bridge_engine_move(int depth);
 typedef enum { GAME_ON, GAME_CHECKMATE, GAME_STALEMATE } GameState;
 GameState bridge_game_state(void);
 
+/* Dernier coup joue (par le joueur ou par le moteur). Renvoie false en debut
+ * de partie, quand aucun coup n'a encore ete joue ; sinon ecrit les cases de
+ * depart et d'arrivee dans les quatre pointeurs. */
+bool bridge_last_move(int *from_file, int *from_rank, int *to_file, int *to_rank);
+
+
+/* True si le camp au trait est en echec ; ecrit alors la case de son roi
+ * dans *file et *rank. Sinon les pointeurs ne sont pas modifies. */
+bool bridge_king_in_check(int *file, int *rank);
+
+/* True si le coup (from -> to) est une promotion legale. Sert a savoir s'il
+ * faut demander au joueur de choisir une piece avant d'appeler bridge_play. */
+bool bridge_is_promotion(int from_file, int from_rank, int to_file, int to_rank);
+
 #endif
 
