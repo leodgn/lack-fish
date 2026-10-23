@@ -8,11 +8,15 @@
 #define LF_SEARCH_H
 
 #include "types.h"
+#include <stdint.h>
 
 /* Longueur maximale d'une variante principale. Taille fixe : la recherche
  * n'alloue rien, le seul malloc du moteur reste celui de la table de
  * transposition. */
 #define MAX_PV 64
+#define MAX_GAME_PLY 1024
+#define MAX_REP_HISTORY 128
+#define MAX_SEARCH_PLY (MAX_REP_HISTORY + MAX_PV + 1)
 
 /* Etat d'une iteration TERMINEE de l'approfondissement iteratif, passe au
  * rappel on_iteration ci-dessous.
@@ -63,7 +67,8 @@ typedef struct {
   int depth;            /* profondeur max, 0 = illimite  */
   uint64_t movetime_ms; /* budget temps, 0 = illimite     */
   uint64_t nodes_limit; /* 0 = illimite                   */
-
+  const uint64_t *history;
+  int history_len;
   /* Appele a la fin de chaque iteration TERMINEE de l'approfondissement.
    *
    * NULL = ne rien rapporter, et c'est le defaut attendu : les tests et
