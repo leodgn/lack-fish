@@ -6,3 +6,4 @@
 -Wshadow
 -Wstrict-prototypes
 -D_POSIX_C_SOURCE=200809L
+-I/opt/homebrew/include

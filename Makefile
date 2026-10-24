@@ -77,7 +77,7 @@ OBJ_TEST := $(patsubst %.c,$(BUILD)/debug/%.o,$(SRC)) \
 OBJ_PERFT := $(patsubst %.c,$(BUILD)/release/%.o,$(SRC)) \
              $(patsubst %.c,$(BUILD)/release/%.o,$(PERFT_SRC))
 
-.PHONY: all debug test perft run release fmt fmt-check clean help FORCE
+.PHONY: all debug test perft run release fmt fmt-check clean help gui FORCE
 FORCE:
 .DEFAULT_GOAL := all
 
@@ -154,3 +154,14 @@ help:
 	@sed -n '3,11p' Makefile
 
 -include $(shell find $(BUILD) -name '*.d' 2>/dev/null)
+
+BIN_GUI     := $(BUILD)/lack-fish-gui
+GUI_SRC     := $(wildcard gui/*.c)
+RAYLIB_CFLAGS := $(shell pkg-config --cflags raylib)
+RAYLIB_LIBS   := $(shell pkg-config --libs raylib)
+
+gui: $(BIN_GUI)
+
+$(BIN_GUI): $(GUI_SRC) $(patsubst %.c,$(BUILD)/release/%.o,$(SRC))
+	@mkdir -p $(dir $@)
+	$(CC) $(CSTD) $(WARN) $(INC) $(RELEASE_FLAGS) $(RAYLIB_CFLAGS) $^ $(RAYLIB_LIBS) -o $@
