@@ -185,9 +185,8 @@ int main(void) {
             engine_pending = true;
           }
           promo_pending = false;
-        } else if (sel_file >= 0 &&
-                   targets[f][r]) { // piece est selectionnee et on clique sur une
-                                    // de ses target -> on joue
+        } else if (sel_file >= 0 && targets[f][r]) { // piece est selectionnee et on clique sur
+                                                     // une de ses target -> on joue
           if (bridge_is_promotion(sel_file, sel_rank, f, r)) {
             promo_pending = true;
             promo_ff      = sel_file;
@@ -195,10 +194,10 @@ int main(void) {
             promo_tf      = f;
             promo_tr      = r;
           } else {
-            bridge_play(sel_file, sel_rank, f, r,'q');
+            bridge_play(sel_file, sel_rank, f, r, 'q');
             engine_pending = true;
           }
-          sel_file       = -1;
+          sel_file = -1;
         } else if (is_mine(f, r) &&
                    bridge_targets(f, r, targets) >
                        0) { // clique sur une de nos pieces qui peut bouger -> on selectionne

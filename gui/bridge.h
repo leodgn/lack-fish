@@ -6,7 +6,7 @@
 /* file et rank de 0 a 7, comme dans types.h. Aucun type du moteur ici :
  * ce header est inclus a cote de raylib.h. */
 
-void bridge_init(void);                        /* zobrist_init, search_init, position de depart */
+void bridge_init(void); /* zobrist_init, search_init, position de depart */
 
 /* Piece sur une case, en lettre FEN ('P', 'n'...), ou '\0' si vide. */
 char bridge_piece_at(int file, int rank);
@@ -21,7 +21,7 @@ int bridge_targets(int from_file, int from_rank, bool targets[8][8]);
 /* Joue le coup (from -> to) s'il est legal. Renvoie false sinon.
  * promo : piece choisie en cas de promotion ('q', 'r', 'b' ou 'n'),
  * ignore pour un coup normal. */
-bool bridge_play(int from_file, int from_rank, int to_file, int to_rank,char promo);
+bool bridge_play(int from_file, int from_rank, int to_file, int to_rank, char promo);
 
 /* Libere ce que bridge_init a alloue (table de transposition). A appeler
  * avant de quitter. */
@@ -46,7 +46,6 @@ GameState bridge_game_state(void);
  * depart et d'arrivee dans les quatre pointeurs. */
 bool bridge_last_move(int *from_file, int *from_rank, int *to_file, int *to_rank);
 
-
 /* True si le camp au trait est en echec ; ecrit alors la case de son roi
  * dans *file et *rank. Sinon les pointeurs ne sont pas modifies. */
 bool bridge_king_in_check(int *file, int *rank);
@@ -56,4 +55,3 @@ bool bridge_king_in_check(int *file, int *rank);
 bool bridge_is_promotion(int from_file, int from_rank, int to_file, int to_rank);
 
 #endif
-
