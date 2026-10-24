@@ -54,4 +54,18 @@ bool bridge_king_in_check(int *file, int *rank);
  * faut demander au joueur de choisir une piece avant d'appeler bridge_play. */
 bool bridge_is_promotion(int from_file, int from_rank, int to_file, int to_rank);
 
+/* Evaluation statique (eval_position) de la position actuelle, sans
+ * recherche. En centipions, du point de vue des BLANCS. */
+int bridge_static_eval(void);
+
+/* Score de la derniere recherche du moteur (elle, voit les mats), en
+ * centipions, point de vue des BLANCS. *mate_in : 0 sans mat, N > 0 si les
+ * blancs matent en N coups, -N si ce sont les noirs. Renvoie false tant que
+ * le moteur n'a pas encore joue. */
+bool bridge_search_eval(int *white_cp, int *mate_in);
+
+/* Nombre de pieces de chaque sorte sur l'echiquier, dans l'ordre des
+ * lettres "PNBRQKpnbrqk" : counts[0] = pions blancs ... counts[11] = rois noirs. */
+void bridge_piece_counts(int counts[12]);
+
 #endif

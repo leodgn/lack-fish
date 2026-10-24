@@ -6,6 +6,7 @@
 #include "search.h"
 #include "tt.h"
 #include "zobrist.h"
+#include "eval.h"
 
 static Position g_pos;          /* la partie en cours : seul bridge.c la voit */
 static Move g_last = MOVE_NONE; /* dernier coup joué */
@@ -16,12 +17,18 @@ static Move g_last = MOVE_NONE; /* dernier coup joué */
 static uint64_t g_history[MAX_GAME_PLY];
 static int g_hist_len = 0;
 
+/* Score de la derniere recherche du moteur, point de vue des BLANCS.
+ * Invalide tant que le moteur n'a pas joue. */
+static int g_search_white  = 0;
+static bool g_search_valid = false;
+
 void bridge_init(void) {
   zobrist_init();
   search_init();
   tt_init(64); /* table de transposition : 64 Mo */
   board_from_fen(&g_pos, FEN_START);
   g_last                  = MOVE_NONE;
+  g_search_valid          = false;
   g_hist_len              = 0;
   g_history[g_hist_len++] = g_pos.key; /* la position de depart compte aussi */
 }
@@ -121,7 +128,28 @@ bool bridge_engine_move(int movetime_ms) {
   };
   SearchResult r = search_run(&g_pos, &limits);
   if (r.best_move == MOVE_NONE) return false;
+  /* r.score est du point de vue du camp qui a cherche : a convertir AVANT
+   * play_move, qui change le camp au trait. */
+  g_search_white = (g_pos.side_to_move == WHITE) ? r.score : -r.score;
+  g_search_valid = true;
   play_move(r.best_move);
+  return true;
+}
+
+bool bridge_search_eval(int *white_cp, int *mate_in) {
+  if (!g_search_valid) return false;
+  *white_cp = g_search_white;
+  *mate_in  = 0;
+
+  int a = g_search_white < 0 ? -g_search_white : g_search_white;
+  if (a > EVAL_MATE - MAX_PV) { /* meme seuil que search.c */
+    /* Le score vaut EVAL_MATE - (demi-coups jusqu'au mat), compte AVANT le
+     * coup du moteur. Ce coup est joue : il en reste plies - 1, et le camp
+     * qui mate y joue ((plies - 1) + 1) / 2 = plies / 2 coups. */
+    int moves = (EVAL_MATE - a) / 2;
+    if (moves < 1) moves = 1; /* le moteur vient de mater : c'est la fin */
+    *mate_in = (g_search_white > 0) ? moves : -moves;
+  }
   return true;
 }
 
@@ -166,4 +194,20 @@ bool bridge_is_promotion(int from_file, int from_rank, int to_file, int to_rank)
     if (move_from(m) == from && move_to(m) == to) return move_is_promotion(m);
   }
   return false;
+}
+
+int bridge_static_eval(void) {
+  int s = eval_position(&g_pos); /* point de vue du camp au trait */
+  return g_pos.side_to_move == WHITE ? s : -s;
+}
+
+void bridge_piece_counts(int counts[12]) {
+  for (int i = 0; i < 12; i++)
+    counts[i] = 0;
+  for (int rank = 0; rank < 8; rank++) {
+    for (int file = 0; file < 8; file++) {
+      Piece p = g_pos.board[square_make(file, rank)];
+      if (piece_is_real(p)) counts[p - 1]++; /* W_PAWN = 1 -> 0, ..., B_KING = 12 -> 11 */
+    }
+  }
 }
