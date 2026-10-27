@@ -140,8 +140,9 @@ Dès que la phase 1 est mergée, ces trois chantiers sont indépendants.
 
 ## Phase 3 — Jouer correctement
 
-- [ ] Tri des coups : coup de la TT, captures par MVV‑LVA, killer moves, history — `@dev-C2`
-- [ ] Recherche de quiescence (`movegen_captures`) — `@dev-C2`
+- [x] Tri des coups : coup de la TT, captures par MVV‑LVA — `@dev-C2`
+- [ ] Tri des coups : killer moves, history — `@dev-C2`
+- [x] Recherche de quiescence (`movegen_captures`) — `@dev-C2`
 - [ ] Table de transposition branchée dans la recherche — `@dev-C2`
 - [ ] Élagages : null move, late move reduction, futility — `@dev-C2`
 - [ ] Zobrist incrémental dans `board_do_move` (au lieu du recalcul) — `@dev-C1`
