@@ -114,8 +114,13 @@ void movegen_pseudo_legal(const Position *pos, MoveList *list) {
 }
 
 void movegen_captures(const Position *pos, MoveList *list) {
-  (void)pos;
-  movelist_clear(list); /* TODO phase 3 */
+  /* TODO: make a real generator, not just a sort */
+  MoveList all;
+  movegen_pseudo_legal(pos, &all);
+  movelist_clear(list);
+  for (int i = 0; i < all.count; i++)
+    if (move_is_capture(all.moves[i]) || move_is_promotion(all.moves[i]))
+      movelist_add(list, all.moves[i]);
 }
 
 void movegen_legal(const Position *pos, MoveList *list) {
