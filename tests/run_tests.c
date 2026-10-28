@@ -20,6 +20,8 @@ int main(void) {
   test_movegen();
   printf("== uci ==\n");
   test_uci();
+  printf("== search ==\n");
+  test_search();
 
   printf("\n%d verifications, %d echecs\n", tests_run, tests_failed);
   return tests_failed == 0 ? 0 : 1;

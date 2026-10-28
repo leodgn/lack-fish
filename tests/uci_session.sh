@@ -38,6 +38,24 @@ check() {
   fi
 }
 
+# check_not <description> <commandes> <motif qui NE DOIT PAS sortir>
+check_not() {
+  run=$((run + 1))
+  out=$(printf '%b' "$2" | timeout 10 "$ENGINE" 2>&1)
+  if [ $? -eq 124 ]; then
+    echo "  FAIL $1 : le moteur n'a pas rendu la main (timeout)"
+    fail=$((fail + 1))
+    return
+  fi
+  if printf '%s' "$out" | grep -qE "$3"; then
+    echo "  FAIL $1 : /$3/ ne devait pas sortir, obtenu :"
+    printf '%s\n' "$out" | sed 's/^/         /'
+    fail=$((fail + 1))
+  else
+    echo "  ok   $1"
+  fi
+}
+
 # Comme check, mais pour les lignes info : elles sont emises par le rappel
 # on_iteration, que seul l'approfondissement iteratif appelle. Tant que
 # search_run est le stub de phase 2 (@dev-C2), uci_info n'est jamais appelee
@@ -139,6 +157,14 @@ check_search_info "une ligne info par profondeur" 'position startpos\ngo depth 3
 # uci_loop est bloque dans search_run et ne lit pas stdin, donc "stop"
 # n'est traite qu'apres la fin de la recherche. Voir search.h.
 check "stop interrompt go infinite" 'position startpos\ngo infinite\nstop\nquit\n' '^bestmove '
+
+# Un "stop" arrive apres la fin de la recherche (le cas NORMAL en mono-fil :
+# stdin n'est relu qu'au retour de search_run) ne doit pas condamner les
+# recherches suivantes. Le drapeau restait leve et le moteur ne rendait plus
+# que des "bestmove 0000", coup illegal pour l'arbitre.
+check_not "un go apres stop rend un coup" \
+  'position startpos\ngo movetime 50\nstop\nposition startpos moves e2e4\ngo movetime 50\nquit\n' \
+  '^bestmove 0000'
 
 # -- score mate -------------------------------------------------------------
 # "score cp" ne convient pas pour un mat : le protocole veut "score mate N",

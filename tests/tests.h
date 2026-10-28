@@ -40,5 +40,6 @@ void test_board(void);
 void test_fen(void);
 void test_movegen(void);
 void test_uci(void);
+void test_search(void);
 
 #endif /* LF_TESTS_H */
