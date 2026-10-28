@@ -255,18 +255,21 @@ SearchResult search_run(const Position *pos, const SearchLimits *limits) {
   };
   ctx.root_len = load_history(&ctx, pos, limits);
 
-  /* MAX_PV borne ply, donc l'indice dans ctx.keys : une profondeur venue de
-   * l'exterieur ("go depth 200") ecrirait hors du tableau. */
+  stop_requested = false;
+
   int max_depth = (limits->depth > 0) ? limits->depth : MAX_PV;
   if (max_depth > MAX_PV) max_depth = MAX_PV;
+
+  Move first_move = MOVE_NONE;
 
   for (int d = 1; d <= max_depth; d++) {
     Move iter_move  = MOVE_NONE;
     const int score = nega_max(pos, d, -EVAL_INFINITE, EVAL_INFINITE, 0, &iter_move, &ctx);
 
-    /* Une iteration interrompue est jetee : tous les coups n'ont pas ete vus,
-     * son score est faux. */
-    if (ctx.aborted || stop_requested) break;
+    if (ctx.aborted || stop_requested) {
+      if (iter_move != MOVE_NONE) first_move = iter_move;
+      break;
+    }
 
     if (limits->on_iteration != NULL) {
       const SearchInfo info = {.depth   = d,
@@ -282,6 +285,11 @@ SearchResult search_run(const Position *pos, const SearchLimits *limits) {
     r.best_move = iter_move;
     r.score     = score;
     r.depth     = d;
+    r.nodes     = ctx.nodes;
+  }
+
+  if (r.best_move == MOVE_NONE && first_move != MOVE_NONE) {
+    r.best_move = first_move;
     r.nodes     = ctx.nodes;
   }
   return r;

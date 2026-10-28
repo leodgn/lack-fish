@@ -93,9 +93,8 @@ typedef struct {
   uint64_t time_ms;
 } SearchResult;
 
-/* Remet l'etat de recherche a zero, dont la demande d'arret laissee par un
- * search_stop precedent. A appeler une fois au demarrage, et entre deux
- * parties. */
+/* Remet l'etat de recherche a zero. A appeler une fois au demarrage, et entre
+ * deux parties. */
 void search_init(void);
 
 /* Lance la recherche et rend la main quand une limite est atteinte ou que
@@ -105,8 +104,9 @@ SearchResult search_run(const Position *pos, const SearchLimits *limits);
 
 /* Demande l'arret de la recherche en cours (commande UCI "stop").
  * Ne bloque pas : positionne un drapeau que search_run consulte entre deux
- * noeuds. Un appel hors recherche laisse le drapeau leve jusqu'au prochain
- * search_init, qui le remet a zero.
+ * noeuds. Le drapeau ne vaut QUE pour la recherche en cours : search_run le
+ * baisse a chaque appel, donc un "stop" recu hors recherche est sans effet
+ * sur la suivante.
  *
  * Le drapeau est `volatile`, ce qui suffit tant que tout est dans le meme
  * fil (aujourd'hui l'UCI est mono-fil, donc "stop" n'est lu qu'apres le
