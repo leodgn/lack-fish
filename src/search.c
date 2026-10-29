@@ -12,6 +12,7 @@
 
 #define TT_MOVE_SCORE (1 << 20)
 #define BASE_SCORE (1000)
+#define MATE_BOUND (EVAL_MATE - MAX_PV)
 
 static volatile bool stop_requested          = false;
 static const int order_value[NB_PIECE_TYPES] = {1, 3, 3, 5, 9, 10};
@@ -21,6 +22,12 @@ typedef struct {
   int scores[MAX_MOVES];
   int index;
 } MovePicker;
+
+typedef struct {
+  bool is_cutoff;
+  int score;
+  Move move;
+} TTLookup;
 
 /* Etat d'UNE recherche, detruit avec elle. Tout ce qui doit survivre d'un go
  * au suivant vit ailleurs (la table de transposition), et tout ce qui est
@@ -114,6 +121,36 @@ static bool count_node_and_stop(SearchCtx *s);
  * donc un "bestmove 0000" que l'arbitre compte comme coup illegal. */
 static bool is_draw_by_rule(const SearchCtx *s, const Position *pos, int idx);
 
+static int score_to_tt(int score, int ply);
+
+static int score_from_tt(int score, int ply);
+
+/* Consulte la table pour ce noeud, sans rien y ecrire.
+ *
+ * Ne signale une coupure que si l'entree a ete trouvee au moins aussi
+ * profond (`e.depth >= depth`) ET que son flag la rend concluante face a la
+ * fenetre courante : un score exact l'est toujours, une borne inferieure
+ * seulement si elle depasse deja beta, une borne superieure seulement si elle
+ * reste sous alpha. Une borne n'est pas une evaluation.
+ *
+ * Jamais de coupure a la racine : le noeud racine doit poser un coup dans
+ * *best_move, et rendre sans explorer donnerait "bestmove 0000". */
+static TTLookup consult_tt(const Position *pos, int depth, int alpha, int beta, int ply);
+
+/* Seule porte d'entree de la table depuis la recherche.
+ *
+ * Ne stocke rien si la recherche a ete interrompue : le score d'un noeud
+ * abandonne vaut 0 par convention et non par analyse, et la table n'etant pas
+ * videe entre deux "go", l'ecrire le rendrait reutilisable comme une vraie
+ * borne au coup suivant.
+ *
+ * C'est aussi ici, et nulle part ailleurs, que `score` passe de la convention
+ * de la recherche (distance de mat depuis la RACINE) a celle de la table
+ * (distance depuis le NOEUD) : un seul appelant possible, donc aucun chemin de
+ * stockage ne peut oublier la conversion. */
+static void store_result(const SearchCtx *s, const Position *pos, Move best, int score,
+                         int depth, int ply, TTFlag flag);
+
 static int quiesce(const Position *pos, int alpha, int beta, SearchCtx *s) {
   if (count_node_and_stop(s)) return 0;
 
@@ -155,11 +192,11 @@ static int nega_max(const Position *pos, int depth, int alpha, int beta, int ply
   Move local_best      = MOVE_NONE;
   bool has_legal       = false;
 
-  TTEntry e;
-  const bool hit = tt_probe(pos->key, &e);
+  const TTLookup tt = consult_tt(pos, depth, alpha, beta, ply);
+  if (tt.is_cutoff) return tt.score;
 
   MovePicker mp;
-  picker_init(&mp, pos, false, hit ? e.best_move : MOVE_NONE);
+  picker_init(&mp, pos, false, tt.move);
 
   for (Move m = picker_next(&mp); m != MOVE_NONE; m = picker_next(&mp)) {
     Position next;
@@ -174,14 +211,14 @@ static int nega_max(const Position *pos, int depth, int alpha, int beta, int ply
       if (best_move != NULL) *best_move = m;
     }
     if (score >= beta) {
-      tt_store(pos->key, local_best, max, depth, TT_LOWER);
+      store_result(s, pos, local_best, max, depth, ply, TT_LOWER);
       return max;
     }
   }
 
   if (!has_legal) return board_in_check(pos, pos->side_to_move) ? -EVAL_MATE + ply : 0;
 
-  tt_store(pos->key, local_best, max, depth, (max > alpha_orig) ? TT_EXACT : TT_UPPER);
+  store_result(s, pos, local_best, max, depth, ply, (max > alpha_orig) ? TT_EXACT : TT_UPPER);
   return max;
 }
 
@@ -256,10 +293,54 @@ static bool count_node_and_stop(SearchCtx *s) {
   return stop_requested || s->aborted;
 }
 
+static int score_to_tt(int score, int ply) {
+  if (score > MATE_BOUND) return score + ply;
+  if (score < -MATE_BOUND) return score - ply;
+  return score;
+}
+
+static int score_from_tt(int score, int ply) {
+  if (score > MATE_BOUND) return score - ply;
+  if (score < -MATE_BOUND) return score + ply;
+  return score;
+}
+
 static int mate_distance(int score) {
   if (score > EVAL_MATE - MAX_PV) return (EVAL_MATE - score + 1) / 2;
   if (score < -EVAL_MATE + MAX_PV) return -(EVAL_MATE + score + 1) / 2;
   return 0;
+}
+
+static TTLookup consult_tt(const Position *pos, int depth, int alpha, int beta, int ply) {
+  TTLookup out = {.is_cutoff = false, .score = 0, .move = MOVE_NONE};
+
+  TTEntry e;
+  if (!tt_probe(pos->key, &e)) return out;
+
+  out.move = e.best_move;
+  if (e.depth < depth || ply == 0) return out;
+
+  const int score = score_from_tt(e.score, ply);
+  switch (e.flag) {
+  case TT_EXACT:
+    out.is_cutoff = true;
+    break;
+  case TT_LOWER:
+    out.is_cutoff = score >= beta;
+    break;
+  case TT_UPPER:
+    out.is_cutoff = score <= alpha;
+    break;
+  }
+  if (out.is_cutoff) out.score = score;
+
+  return out;
+}
+
+static void store_result(const SearchCtx *s, const Position *pos, Move best, int score,
+                         int depth, int ply, TTFlag flag) {
+  if (s->aborted || stop_requested) return;
+  tt_store(pos->key, best, score_to_tt(score, ply), depth, flag);
 }
 
 static int load_history(SearchCtx *s, const Position *pos, const SearchLimits *limits) {
