@@ -1,3 +1,9 @@
+/* search.c -- recherche alpha-beta a approfondissement iteratif.
+ *
+ * Trois etages : search_run enchaine les profondeurs croissantes, nega_max
+ * explore l'arbre, quiesce prolonge l'exploration sur les captures pour ne pas
+ * evaluer une position en pleine bataille.
+ */
 #include "search.h"
 
 #include "board.h"
@@ -10,28 +16,41 @@
 #include <string.h>
 #include <time.h>
 
+/* Score du coup venant de la table : assez grand pour passer devant toutes les
+ * captures. */
 #define TT_MOVE_SCORE (1 << 20)
+
+/* Plancher des captures et des promotions, qui les place devant les coups
+ * calmes, notes 0. */
 #define BASE_SCORE (1000)
+
+/* Au-dela, un score n'est plus une evaluation mais une annonce de mat, dont la
+ * valeur encode une distance. */
 #define MATE_BOUND (EVAL_MATE - MAX_PV)
 
-static volatile bool stop_requested          = false;
+/* Pose de l'exterieur par search_stop, relu entre deux noeuds. */
+static volatile bool stop_requested = false;
+
+/* Valeurs approximatives servant au tri des coups, pas a l'evaluation. */
 static const int order_value[NB_PIECE_TYPES] = {1, 3, 3, 5, 9, 10};
 
+/* Coups d'un noeud et leur score de tri. Ils en sortent un par un, du mieux
+ * note au moins bien note. */
 typedef struct {
   MoveList l;
   int scores[MAX_MOVES];
   int index;
 } MovePicker;
 
+/* Ce que la table de transposition sait d'un noeud. */
 typedef struct {
   bool is_cutoff;
   int score;
   Move move;
 } TTLookup;
 
-/* Etat d'UNE recherche, detruit avec elle. Tout ce qui doit survivre d'un go
- * au suivant vit ailleurs (la table de transposition), et tout ce qui est
- * ecrit depuis l'exterieur reste global (stop_requested). */
+/* Etat d'une seule recherche. Ce qui doit survivre d'un coup au suivant vit
+ * dans la table de transposition, pas ici. */
 typedef struct {
   uint64_t start, deadline, nodes;
   bool aborted;
@@ -47,10 +66,13 @@ void search_stop(void) {
   stop_requested = true;
 }
 
+/* MVV-LVA : prendre la piece la plus forte avec la plus faible d'abord. */
 static inline int capture_score(const PieceType victim, const PieceType agressor) {
   return order_value[victim] * 10 - order_value[agressor];
 }
 
+/* Score de tri d'un coup. Les coups calmes valent tous 0 : il manque encore
+ * les killers et l'historique pour les departager. */
 static int score_move(const Position *pos, Move m) {
   if (!move_is_capture(m) && !move_is_promotion(m)) return 0;
 
@@ -69,6 +91,8 @@ static int score_move(const Position *pos, Move m) {
   return total_score + BASE_SCORE;
 }
 
+/* Genere les coups du noeud et calcule leur score de tri. Le coup venant de la
+ * table, s'il y en a un, passe devant tous les autres. */
 static void picker_init(MovePicker *mp, const Position *pos, bool captures_only, Move tt_move) {
   if (captures_only) {
     movegen_captures(pos, &mp->l);
@@ -80,7 +104,6 @@ static void picker_init(MovePicker *mp, const Position *pos, bool captures_only,
     mp->scores[i] = score_move(pos, mp->l.moves[i]);
   }
 
-  // Put a big score off the tt_move (eval first)
   if (tt_move != MOVE_NONE) {
     for (int i = 0; i < mp->l.count; i++) {
       if (mp->l.moves[i] == tt_move) mp->scores[i] = TT_MOVE_SCORE;
@@ -90,6 +113,11 @@ static void picker_init(MovePicker *mp, const Position *pos, bool captures_only,
   mp->index = 0;
 }
 
+/* Rend le meilleur coup restant, ou MOVE_NONE s'il n'en reste aucun.
+ *
+ * La selection se fait a la demande plutot qu'en triant toute la liste : un
+ * noeud qui coupe des le premier ou le deuxieme coup ne paie pas le tri des
+ * autres, et c'est le cas le plus frequent. */
 static Move picker_next(MovePicker *mp) {
   const int idx = mp->index;
   if (mp->index >= mp->l.count) return MOVE_NONE;
@@ -98,7 +126,7 @@ static Move picker_next(MovePicker *mp) {
   for (int i = mp->index + 1; i < mp->l.count; i++)
     if (mp->scores[i] > mp->scores[best]) best = i;
 
-  // Swap the actuel move on index and the found best
+  /* Echange le meilleur trouve avec la position courante. */
   Move tmp_m        = mp->l.moves[idx];
   int tmp_score     = mp->scores[idx];
   mp->l.moves[idx]  = mp->l.moves[best];
@@ -108,46 +136,46 @@ static Move picker_next(MovePicker *mp) {
   return mp->l.moves[mp->index++];
 }
 
+/* Horloge monotone, en millisecondes. */
 static uint64_t now_ms(void);
 
-/* Compte le noeud et dit s'il faut rendre la main. La pendule n'est lue qu'un
- * noeud sur 2048 : clock_gettime coute bien plus cher qu'un noeud. */
+/* Compte le noeud et dit s'il faut rendre la main. L'horloge n'est lue qu'un
+ * noeud sur 2048, un appel systeme coutant bien plus cher qu'un noeud. */
 static bool count_node_and_stop(SearchCtx *s);
 
 /* Nulle par repetition ou par la regle des 50 coups. `idx` est l'indice de la
- * position courante dans s->keys, deja ecrit par l'appelant.
+ * position courante dans s->keys, que l'appelant a deja renseigne.
  *
- * JAMAIS appelee a la racine : y renvoyer 0 laisserait best_move a MOVE_NONE,
- * donc un "bestmove 0000" que l'arbitre compte comme coup illegal. */
+ * A ne pas appeler a la racine : ce noeud doit designer un coup a jouer, et
+ * rendre un score sans explorer le laisserait vide. */
 static bool is_draw_by_rule(const SearchCtx *s, const Position *pos, int idx);
 
+/* Les annonces de mat comptent une distance : depuis la racine dans la
+ * recherche, depuis le noeud dans la table. Ces deux fonctions passent d'une
+ * convention a l'autre, sans quoi un mat relu a un autre ply serait annonce a
+ * une distance fausse. Les scores ordinaires passent inchanges. */
 static int score_to_tt(int score, int ply);
-
 static int score_from_tt(int score, int ply);
 
 /* Consulte la table pour ce noeud, sans rien y ecrire.
  *
- * Ne signale une coupure que si l'entree a ete trouvee au moins aussi
- * profond (`e.depth >= depth`) ET que son flag la rend concluante face a la
- * fenetre courante : un score exact l'est toujours, une borne inferieure
- * seulement si elle depasse deja beta, une borne superieure seulement si elle
- * reste sous alpha. Une borne n'est pas une evaluation.
+ * La coupure demande deux conditions : une entree obtenue au moins aussi
+ * profond que la recherche en cours, et un contenu concluant face a la fenetre
+ * courante. Un score exact l'est toujours ; une borne inferieure seulement si
+ * elle atteint deja beta ; une borne superieure seulement si elle reste sous
+ * alpha.
  *
- * Jamais de coupure a la racine : le noeud racine doit poser un coup dans
- * *best_move, et rendre sans explorer donnerait "bestmove 0000". */
+ * Pas de coupure a la racine, ce noeud devant designer un coup a jouer. */
 static TTLookup consult_tt(const Position *pos, int depth, int alpha, int beta, int ply);
 
-/* Seule porte d'entree de la table depuis la recherche.
+/* Unique chemin d'ecriture vers la table.
  *
- * Ne stocke rien si la recherche a ete interrompue : le score d'un noeud
- * abandonne vaut 0 par convention et non par analyse, et la table n'etant pas
- * videe entre deux "go", l'ecrire le rendrait reutilisable comme une vraie
- * borne au coup suivant.
+ * N'ecrit rien si la recherche a ete interrompue : un noeud abandonne rend 0
+ * par convention, et comme la table n'est pas videe entre deux coups, ce 0
+ * servirait plus tard de vraie borne.
  *
- * C'est aussi ici, et nulle part ailleurs, que `score` passe de la convention
- * de la recherche (distance de mat depuis la RACINE) a celle de la table
- * (distance depuis le NOEUD) : un seul appelant possible, donc aucun chemin de
- * stockage ne peut oublier la conversion. */
+ * C'est aussi le seul endroit ou les scores de mat changent de convention,
+ * donc aucun appelant ne risque de l'oublier. */
 static void store_result(const SearchCtx *s, const Position *pos, Move best, int score,
                          int depth, int ply, TTFlag flag);
 
@@ -184,7 +212,6 @@ static int nega_max(const Position *pos, int depth, int alpha, int beta, int ply
   const int idx = s->root_len + ply;
   s->keys[idx]  = pos->key;
   if (ply != 0 && is_draw_by_rule(s, pos, idx)) return 0;
-
   if (depth == 0) return quiesce(pos, alpha, beta, s);
 
   const int alpha_orig = alpha;
@@ -216,19 +243,25 @@ static int nega_max(const Position *pos, int depth, int alpha, int beta, int ply
     }
   }
 
+  /* Aucun coup legal : mat si le roi est attaque, pat sinon. Retirer ply rend
+   * un mat proche preferable a un mat lointain. */
   if (!has_legal) return board_in_check(pos, pos->side_to_move) ? -EVAL_MATE + ply : 0;
 
   store_result(s, pos, local_best, max, depth, ply, (max > alpha_orig) ? TT_EXACT : TT_UPPER);
   return max;
 }
 
-/* Score de mat -> distance EN COUPS pour SearchInfo.mate_in, 0 si ce n'est pas
- * un mat. La conversion demi-coups -> coups se fait ici, l'appelant n'a pas a
- * connaitre la convention EVAL_MATE - distance. */
+/* Traduit un score de mat en nombre de coups pour SearchInfo.mate_in, et rend 0
+ * si ce n'est pas un mat. L'appelant n'a ainsi pas a savoir comment les mats
+ * sont notes. */
 static int mate_distance(int score);
 
-/* Recopie en tete de s->keys la fenetre reversible qui precede la racine, et
- * renvoie sa taille (le root_len du contexte). */
+/* Recopie en tete de s->keys les cles des demi-coups joues avant la racine, et
+ * rend leur nombre.
+ *
+ * Seule la partie reversible est gardee : avant une capture ou une poussee de
+ * pion, aucune position ne peut plus se repeter. La derniere cle de
+ * l'historique est la racine elle-meme, que nega_max reecrira. */
 static int load_history(SearchCtx *s, const Position *pos, const SearchLimits *limits);
 
 SearchResult search_run(const Position *pos, const SearchLimits *limits) {
@@ -274,6 +307,8 @@ SearchResult search_run(const Position *pos, const SearchLimits *limits) {
     r.nodes     = ctx.nodes;
   }
 
+  /* Le temps a manque avant la fin de la profondeur 1 : n'importe quel coup
+   * legal vaut mieux que pas de coup du tout. */
   if (r.best_move == MOVE_NONE && first_move != MOVE_NONE) {
     r.best_move = first_move;
     r.nodes     = ctx.nodes;
@@ -360,12 +395,6 @@ static bool is_draw_by_rule(const SearchCtx *s, const Position *pos, int idx) {
   /* 50 coups = 100 demi-coups. TODO: un mat au 100e demi-coup reste un mat. */
   if (pos->halfmove_clock >= 100) return true;
 
-  /* On remonte de 2 en 2 : a distance impaire ce n'est pas le meme camp au
-   * trait, la position ne peut pas etre identique. halfmove_clock borne la
-   * remontee, au-dela une capture ou une poussee rend toute repetition
-   * impossible. La PREMIERE repetition suffit : le cycle est forcable, donc
-   * la nulle est acquise, et attendre la troisieme couterait de la
-   * profondeur pour rien. */
   int lo = idx - pos->halfmove_clock;
   if (lo < 0) lo = 0;
   for (int i = idx - 2; i >= lo; i -= 2)
